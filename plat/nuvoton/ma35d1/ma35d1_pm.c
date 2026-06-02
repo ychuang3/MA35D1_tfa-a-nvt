@@ -23,6 +23,7 @@
 #include <lib/utils.h>
 #include "ma35d1_private.h"
 
+#define DO_DDR_POWER_DOWN		1
 #define MA35D1_DDR_HW_POWER_DOWN	0
 
 /* Macros to read the rk power domain state */
@@ -282,8 +283,6 @@ void ma35d1_deep_power_down_sw(void)
 {
 	ma35d1_UnlockReg();
 
-	INFO("ma35d1_deep_power_down_sw - SYS_RSTDEBCTL = 0x%x\n",
-	     mmio_read_32(SYS_BASE + 0x18));
 
 	/* [31:24]=DDR time out & delay */
 	mmio_write_32(SYS_BASE + DDRCQCSR, mmio_read_32(SYS_BASE + DDRCQCSR) | 0x1007f);
@@ -292,7 +291,9 @@ void ma35d1_deep_power_down_sw(void)
 	mmio_write_32(SYS_BASE + PMUCR,
 			mmio_read_32(SYS_BASE + PMUCR) | (1 << 4));
 
+#if DO_DDR_POWER_DOWN
 	ma35d1_ddr_pd();
+#endif
 
 	/* [0]=pg_eanble, Enable clock gating */
 	mmio_write_32(SYS_BASE + PMUCR,
@@ -307,7 +308,11 @@ void ma35d1_deep_power_down_sw(void)
 			mmio_read_32(SYS_BASE + PMUIEN) | (1 << 8));
 
 	/* Turn on auto-off bits. */
+#if DO_DDR_POWER_DOWN
 	mmio_write_32(CLK_PWRCTL, mmio_read_32(CLK_PWRCTL) | 0x00E0E800);
+#else
+	mmio_write_32(CLK_PWRCTL, mmio_read_32(CLK_PWRCTL) | 0x00A08800);
+#endif
 
 	ma35d1_LockReg();
 }
@@ -394,7 +399,7 @@ int ma35d1_validate_ns_entrypoint(uintptr_t ns_entrypoint)
 static void ma35d1_pwr_domain_suspend_finish(const
 			psci_power_state_t * target_state)
 {
-#if !MA35D1_DDR_HW_POWER_DOWN
+#if !MA35D1_DDR_HW_POWER_DOWN && DO_DDR_POWER_DOWN
 	ma35d1_ddr_wk();
 #endif
 	/* Clear power down flag */
