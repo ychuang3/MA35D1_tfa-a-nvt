@@ -759,3 +759,71 @@ int TSI_OTP_Program(uint32_t u32Addr, uint32_t u32Data)
 	req.cmd[2] = u32Data;
 	return tsi_send_command_and_wait(&req, CMD_TIME_OUT_2S);
 }
+
+#if defined(OTP_ANTI_ROLLBACK) && OTP_ANTI_ROLLBACK
+int TSI_Load_Image(uint32_t base, uint32_t size)
+{
+	TSI_REQ_T req;
+
+	if (base == 0U || size == 0U || size > UINT32_MAX - base)
+		return ST_INVALID_PARAM;
+	memset(&req, 0, sizeof(req));
+	req.cmd[0] = CMD_TSI_LOAD_EX_FUNC << 16;
+	req.cmd[1] = base;
+	req.cmd[2] = size;
+	return tsi_send_command_and_wait(&req, CMD_TIME_OUT_2S);
+}
+
+int TSI_OTP_Read(uint32_t addr, uint32_t *data)
+{
+	TSI_REQ_T req;
+	int ret;
+
+	if (data == NULL)
+		return ST_INVALID_PARAM;
+	memset(&req, 0, sizeof(req));
+	req.cmd[0] = CMD_EXT_OTP_READ << 16;
+	req.cmd[1] = addr;
+	ret = tsi_send_command_and_wait(&req, CMD_TIME_OUT_2S);
+	if (ret == 0)
+		*data = req.ack[1];
+	return ret;
+}
+
+int TSI_OTP_Read_UMSTS(uint32_t *umsts0, uint32_t *umsts1)
+{
+	TSI_REQ_T req;
+	int ret;
+
+	if (umsts0 == NULL || umsts1 == NULL)
+		return ST_INVALID_PARAM;
+	memset(&req, 0, sizeof(req));
+	req.cmd[0] = CMD_EXT_OTP_READ_UMSTS << 16;
+	ret = tsi_send_command_and_wait(&req, CMD_TIME_OUT_2S);
+	if (ret == 0) {
+		*umsts0 = req.ack[1];
+		*umsts1 = req.ack[2];
+	}
+	return ret;
+}
+
+int TSI_OTP_Program_Ext(uint32_t addr, uint32_t data)
+{
+	TSI_REQ_T req;
+	int ret;
+
+	memset(&req, 0, sizeof(req));
+	req.cmd[0] = CMD_EXT_OTP_PROGRAM << 16;
+	req.cmd[1] = addr;
+	req.cmd[2] = data;
+	ret = tsi_send_command_and_wait(&req, CMD_TIME_OUT_2S);
+	if (ret != 0)
+		return ret;
+	/* The supplied extension reports OTP_STS in ACK word 2. */
+	if (req.ack[2] != 0U) {
+		ERROR("OTP program status: 0x%x\n", req.ack[2]);
+		return ST_HW_ERROR;
+	}
+	return 0;
+}
+#endif

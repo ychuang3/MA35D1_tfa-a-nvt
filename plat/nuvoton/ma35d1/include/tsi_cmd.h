@@ -68,6 +68,22 @@
 /* OTP commands supported after B version */
 #define CMD_OTP_PROGRAM         0x0B05
 
+#if defined(OTP_ANTI_ROLLBACK) && OTP_ANTI_ROLLBACK
+#define CMD_OTP_READ            0x0B10
+#define CMD_OTP_ERASE           0x0B13
+#define CMD_OTP_READ_UMSTS      0x0B31
+#define CMD_OTP_GET_STS         0x0B33
+
+/* TSI extension commands supported by patch image */
+#define CMD_EXT_OTP_PROGRAM     0xF905U
+#define CMD_EXT_OTP_READ        0xF910U
+#define CMD_EXT_OTP_READ_LOCK   0xF911U
+#define CMD_EXT_OTP_ERASE       0xF913U
+#define CMD_EXT_OTP_READ_UMSTS  0xF931U
+#define CMD_EXT_OTP_GET_STS     0xF933U
+
+#endif
+
 /*------------------------------------------------------------------*/
 /*  TSI command ACK status                                          */
 /*------------------------------------------------------------------*/
@@ -223,5 +239,12 @@ int TSI_run_sha(int inswap, int outswap, int mode_sel, int hmac,
 		int mode, int keylen, int ks, int ks_num,
 		int wcnt, int data_cnt, unsigned int src_addr, unsigned int dest_addr);
 int TSI_OTP_Program(uint32_t u32Addr, uint32_t u32Data);
+#if defined(OTP_ANTI_ROLLBACK) && OTP_ANTI_ROLLBACK
+int TSI_Load_Image(uint32_t base, uint32_t size);
+int TSI_OTP_Read(uint32_t addr, uint32_t *data);
+int TSI_OTP_Read_UMSTS(uint32_t *umsts0, uint32_t *umsts1);
+/* Extension commands require successful loading of the matching TSI patch. */
+int TSI_OTP_Program_Ext(uint32_t addr, uint32_t data);
+#endif
 
 #endif	/* __TSI_CMD_H__ */
