@@ -9,6 +9,7 @@
 #include <common/debug.h>
 #include <common/runtime_svc.h>
 #include <lib/mmio.h>
+#include <platform_def.h>
 #include <drivers/delay_timer.h>
 #include <tools_share/uuid.h>
 
@@ -16,10 +17,6 @@
 #include <drivers/nuvoton/ma35d0_pmic.h>
 #include "ma35d0_private.h"
 #include "include/ma35d0_crypto.h"
-
-/* RTC power registers exposed by the read-only SiP service. */
-#define RTC_PWRCTL	U(0x40410180)
-#define RTC_PWRSTS	U(0x40410184)
 
 #pragma weak ma35d0_plat_sip_handler
 
