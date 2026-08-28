@@ -24,6 +24,7 @@
 #include <lib/utils.h>
 #include "ma35d1_private.h"
 
+#define MA35D1_DPD_LOWEST_POWER		0
 #define DO_DDR_POWER_DOWN		1
 #define MA35D1_DDR_HW_POWER_DOWN	0
 
@@ -51,6 +52,22 @@ static uintptr_t ma35d1_sec_entrypoint;
 #define CLK_BASE 0x40460200
 #define PWRCTL 0x0
 #define STATUS 0x50
+
+#if MA35D1_DPD_LOWEST_POWER && !MA35D1_DDR_HW_POWER_DOWN
+#include "rtp_pd.c"
+
+#define DPD_RTP_SRAM_BASE	U(0x24000000)
+#define DPD_WDT1_CTL		U(0x40440000)
+#define DPD_WDT1_RSTCNT		U(0x40440008)
+#define DPD_WDT_RSTCNT_KEY	U(0x5aa5)
+#define DPD_WDT_RSTEN		U(0x2)
+#define DPD_WDT_W1C_FLAGS	U(0x2c)
+
+static uint32_t backup_CLK_SYSCLK0, backup_CLK_SYSCLK1,
+		backup_CLK_APBCLK0, backup_CLK_APBCLK1, backup_CLK_APBCLK2,
+		backup_CLK_PLL3CTL1, backup_CLK_PLL5CTL1;
+static uint32_t wdt_reg_save;
+#endif
 
 static __inline void ma35d1_UnlockReg(void)
 {
@@ -282,8 +299,51 @@ void ma35d1_ddr_wk(void)
 
 void ma35d1_deep_power_down_sw(void)
 {
+#if MA35D1_DPD_LOWEST_POWER && !MA35D1_DDR_HW_POWER_DOWN
+	volatile unsigned char *rtp_dst = (void *)DPD_RTP_SRAM_BASE;
+	size_t i;
+#endif
+
 	ma35d1_UnlockReg();
 
+#if MA35D1_DPD_LOWEST_POWER && !MA35D1_DDR_HW_POWER_DOWN
+
+	backup_CLK_SYSCLK0 = mmio_read_32(CLK_SYSCLK0);
+	backup_CLK_SYSCLK1 = mmio_read_32(CLK_SYSCLK1);
+
+	backup_CLK_APBCLK0 = mmio_read_32(CLK_APBCLK0);
+	backup_CLK_APBCLK1 = mmio_read_32(CLK_APBCLK1);
+	backup_CLK_APBCLK2 = mmio_read_32(CLK_APBCLK2);
+
+	backup_CLK_PLL3CTL1 = mmio_read_32(CLK_PLL3CTL1);
+	backup_CLK_PLL5CTL1 = mmio_read_32(CLK_PLL5CTL1);
+
+	/* disable HUSBH1EN, HUSBH0EN */
+	mmio_write_32(CLK_SYSCLK0, mmio_read_32(CLK_SYSCLK0) & ~0x600000);
+
+	/* disable SDH1EN  */
+	mmio_write_32(CLK_SYSCLK0, mmio_read_32(CLK_SYSCLK0) & ~0x20000);
+
+	/* disable DBGCKEN, TRACECKEN, WH0/WH1/HWS clocks, PDMACKEN */
+	mmio_write_32(CLK_SYSCLK1, mmio_read_32(CLK_SYSCLK1) & ~0x187f);
+
+	/* Gate GPIO clocks except GPE. */
+	mmio_write_32(CLK_SYSCLK1, mmio_read_32(CLK_SYSCLK1) & ~0x3fef0000);
+
+	/* Gate UART1..16 clocks; retain UART0. */
+	mmio_write_32(CLK_APBCLK0, mmio_read_32(CLK_APBCLK0) & ~0x1fffe000);
+
+	/* disable EPWM1CKEN, WDT2CKEN, WDT0CKEN, QSPI0CKEN, I2C2CKEN, I2C0CKEN */
+	mmio_write_32(CLK_APBCLK1, mmio_read_32(CLK_APBCLK1) & ~0x2050045);
+
+	/* disable EADCCKEN, ADCCKEN, I2S0CKEN */
+	mmio_write_32(CLK_APBCLK2, mmio_read_32(CLK_APBCLK2) & ~0x3000001);
+
+	mmio_write_32(CLK_PLL3CTL1, mmio_read_32(CLK_PLL3CTL1) | 0x1);
+
+	mmio_write_32(CLK_PLL5CTL1, mmio_read_32(CLK_PLL5CTL1) | 0x1);
+
+#endif
 
 	/* [31:24]=DDR time out & delay */
 	mmio_write_32(SYS_BASE + DDRCQCSR, mmio_read_32(SYS_BASE + DDRCQCSR) | 0x1007f);
@@ -313,6 +373,23 @@ void ma35d1_deep_power_down_sw(void)
 	mmio_write_32(CLK_PWRCTL, mmio_read_32(CLK_PWRCTL) | 0x00E0E800);
 #else
 	mmio_write_32(CLK_PWRCTL, mmio_read_32(CLK_PWRCTL) | 0x00A08800);
+#endif
+
+#if MA35D1_DPD_LOWEST_POWER && !MA35D1_DDR_HW_POWER_DOWN
+	/* Replace the RTP firmware with the power-down payload. */
+	mmio_setbits_32(SYS_IPRST0, U(0x8));
+	mmio_setbits_32(CLK_SYSCLK0, U(0x2));
+
+	/* MMU/data cache are off: retire stale lines, then copy bytewise. */
+	flush_dcache_range(DPD_RTP_SRAM_BASE, sizeof(rtp_pd));
+	for (i = 0U; i < sizeof(rtp_pd); i++)
+		rtp_dst[i] = rtp_pd[i];
+	dsbsy();
+	mmio_clrbits_32(SYS_IPRST0, U(0x8));
+
+	/* Select HXT for Cortex-A35 to avoid a clock halt on reset. */
+	mmio_clrbits_32(CLK_CLKSEL0, U(0x3));
+	mmio_setbits_32(SYS_BASE + PMUCR, U(1) << 24);
 #endif
 
 	ma35d1_LockReg();
@@ -379,6 +456,15 @@ static void ma35d1_pwr_domain_suspend(const psci_power_state_t *target_state)
 #else
 	ma35d1_deep_power_down_sw();
 #endif
+
+#if MA35D1_DPD_LOWEST_POWER && !MA35D1_DDR_HW_POWER_DOWN
+	ma35d1_UnlockReg();
+	mmio_write_32(DPD_WDT1_RSTCNT, DPD_WDT_RSTCNT_KEY);
+	/* Preserve pending W1C flags and WDTEN; suspend only reset generation. */
+	wdt_reg_save = mmio_read_32(DPD_WDT1_CTL) & ~DPD_WDT_W1C_FLAGS;
+	mmio_write_32(DPD_WDT1_CTL, wdt_reg_save & ~DPD_WDT_RSTEN);
+	ma35d1_LockReg();
+#endif
 }
 
 static void ma35d1_pwr_domain_on_finish(const psci_power_state_t *target_state)
@@ -400,6 +486,27 @@ int ma35d1_validate_ns_entrypoint(uintptr_t ns_entrypoint)
 static void ma35d1_pwr_domain_suspend_finish(const
 			psci_power_state_t * target_state)
 {
+#if MA35D1_DPD_LOWEST_POWER && !MA35D1_DDR_HW_POWER_DOWN
+	ma35d1_UnlockReg();
+	/* Reload before re-enabling the saved reset policy; do not ack flags. */
+	mmio_write_32(DPD_WDT1_RSTCNT, DPD_WDT_RSTCNT_KEY);
+	mmio_write_32(DPD_WDT1_CTL, wdt_reg_save);
+
+	mmio_write_32(CLK_PLL5CTL1, backup_CLK_PLL5CTL1);
+	mmio_write_32(CLK_PLL3CTL1, backup_CLK_PLL3CTL1);
+
+	mmio_write_32(CLK_APBCLK0, backup_CLK_APBCLK0);
+	mmio_write_32(CLK_APBCLK1, backup_CLK_APBCLK1);
+	mmio_write_32(CLK_APBCLK2, backup_CLK_APBCLK2);
+
+	mmio_write_32(CLK_SYSCLK0, backup_CLK_SYSCLK0);
+	mmio_write_32(CLK_SYSCLK1, backup_CLK_SYSCLK1);
+
+	mmio_write_32(CLK_CLKSEL0, (mmio_read_32(CLK_CLKSEL0) & ~0x3) | 0x1);
+
+	ma35d1_LockReg();
+#endif
+
 #if !MA35D1_DDR_HW_POWER_DOWN && DO_DDR_POWER_DOWN
 	ma35d1_ddr_wk();
 #endif
