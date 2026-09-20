@@ -16,6 +16,7 @@
 #include <plat/arm/common/plat_arm.h>
 #include <platform_def.h>
 #include <ma35d1_otp_fuse.h>
+#include <ma35d1_version_info.h>
 #include <tsi_cmd.h>
 
 #include "ma35d1_private.h"
@@ -23,9 +24,8 @@
 
 #if OTP_ANTI_ROLLBACK
 /* Increase the count for releases that require a higher OTP version floor. */
-#define MA35D1_BL2_FW_VERSION_STRING	"ma35-tfa-v1.2.0"
-#define MA35D1_BL2_FW_VERSION_COUNT	1U
-#if MA35D1_BL2_FW_VERSION_COUNT > OTP_FUSE_CTR_MAX_VALUE
+#define MA35D1_BL2_FW_VERSION_COUNT	0U
+#if MA35D1_BL2_FW_VERSION_COUNT > OTP_BL2_CTR_MAX_VALUE
 #error "BL2 firmware counter exceeds OTP capacity"
 #endif
 
@@ -122,7 +122,8 @@ static int ma35d1_tsi_init(void)
 
 static void ma35d1_bl2_check_rollback(void)
 {
-	uint32_t otp_ctr;
+	uint32_t otp_ctr, fip_otp_ctr, linux_otp_ctr;
+	uint32_t offset;
 	int ret;
 
 	ret = ma35d1_tsi_init();
@@ -130,27 +131,50 @@ static void ma35d1_bl2_check_rollback(void)
 		ERROR("BL2: TSI OTP patch initialization failed (%d)\n", ret);
 		panic();
 	}
-	printf("BL2 firmware version: %s (count=%u)\n",
-	       MA35D1_BL2_FW_VERSION_STRING, MA35D1_BL2_FW_VERSION_COUNT);
-	ret = ma35d1_otp_fuse_ctr_read(&otp_ctr);
-	if (ret != 0) {
-		ERROR("BL2: unable to verify OTP counter (%d)\n", ret);
+	printf("BL2 firmware version: count=%u\n", MA35D1_BL2_FW_VERSION_COUNT);
+	if ((ma35d1_otp_fuse_ctr_read(&otp_ctr) != 0) ||
+	    (ma35d1_otp_fip_ctr_read(&fip_otp_ctr) != 0) ||
+	    (ma35d1_otp_kernel_ctr_read(&linux_otp_ctr) != 0)) {
+		ERROR("Version info: unable to verify OTP counters\n");
 		panic();
 	}
-	printf("OTP fuse counter: %u\n", otp_ctr);
 	if (MA35D1_BL2_FW_VERSION_COUNT < otp_ctr) {
 		ERROR("BL2 firmware version rollback detected!\n");
 		panic();
 	}
-	if (MA35D1_BL2_FW_VERSION_COUNT > otp_ctr) {
+	/* A lower image count was rejected above; only a higher count remains. */
+	if (MA35D1_BL2_FW_VERSION_COUNT != otp_ctr) {
 		ret = ma35d1_otp_fuse_ctr_set(MA35D1_BL2_FW_VERSION_COUNT);
 		if (ret != 0) {
 			ERROR("BL2: unable to raise OTP counter (%d)\n", ret);
 			panic();
 		}
+		otp_ctr = MA35D1_BL2_FW_VERSION_COUNT;
 		printf("OTP fuse counter updated to %u\n",
 		       MA35D1_BL2_FW_VERSION_COUNT);
 	}
+	printf("OTP counter => BL2: %u, FIP: %u, Linux: %u\n",
+	       otp_ctr, fip_otp_ctr, linux_otp_ctr);
+
+	/* FIP image count is not published yet; initialize its reserved slots. */
+	for (offset = MA35D1_VERSION_INFO_FIP_IMAGE_OFFSET;
+	     offset <= MA35D1_VERSION_INFO_RESERVED4_OFFSET; offset += U(4))
+		mmio_write_32(MA35D1_VERSION_INFO_BASE + offset, 0U);
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_BL2_IMAGE_OFFSET,
+		      MA35D1_BL2_FW_VERSION_COUNT);
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_BL2_OTP_OFFSET, otp_ctr);
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_FIP_OTP_OFFSET, fip_otp_ctr);
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_LINUX_OTP_OFFSET, linux_otp_ctr);
+	/* Complete the record before making its validity marker visible. */
+	dsbsy();
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_MAGIC_OFFSET,
+		      MA35D1_VERSION_INFO_MAGIC);
+	dsbsy();
 }
 #endif
 
@@ -457,6 +481,11 @@ void bl2_early_platform_setup2(u_register_t arg0 __unused,
 {
 	/* Initialize the platform config for future decision making */
 	ma35d1_config_setup();
+
+	/* A previous boot's version record is invalid until this boot publishes it. */
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_MAGIC_OFFSET, 0U);
+	dsbsy();
 
 #if OTP_ANTI_ROLLBACK
 	ma35d1_bl2_check_rollback();
