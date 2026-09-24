@@ -126,10 +126,17 @@ static void ma35d1_bl2_check_rollback(void)
 	uint32_t offset;
 	int ret;
 
-	ret = ma35d1_tsi_init();
-	if (ret != 0) {
-		ERROR("BL2: TSI OTP patch initialization failed (%d)\n", ret);
+	/* Version publication and the TSI DMA path require the early cache state. */
+	if ((read_sctlr_el3() & SCTLR_C_BIT) != 0U) {
+		ERROR("BL2: OTP check requires the early cache state\n");
 		panic();
+	}
+	if ((mmio_read_32(SYS_CHIPCFG) & U(0x100)) == 0U) {
+		ret = ma35d1_tsi_init();
+		if (ret != 0) {
+			ERROR("BL2: TSI OTP patch initialization failed (%d)\n", ret);
+			panic();
+		}
 	}
 	printf("BL2 firmware version: count=%u\n", MA35D1_BL2_FW_VERSION_COUNT);
 	if ((ma35d1_otp_fuse_ctr_read(&otp_ctr) != 0) ||
@@ -415,7 +422,7 @@ close_session:
 		goto out;
 	}
 	/* A programming timeout can leave fuse state uncertain: never resume boot. */
-	ret = TSI_OTP_Program(U(0x108), U(0x7));
+	ret = ma35d1_otp_program(U(0x108), U(0x7));
 	if (ret != 0) {
 		ERROR("RMA PLM programming failed: %d\n", ret);
 		panic();
