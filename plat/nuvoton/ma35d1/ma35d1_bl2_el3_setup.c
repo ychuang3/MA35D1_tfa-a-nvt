@@ -102,6 +102,9 @@ static int ma35d1_tsi_init(void)
 	generic_delay_timer_init();
 	/* WHC1 is the transport used by tsi_send_command()/tsi_wait_ack(). */
 	mmio_setbits_32(CLK_SYSCLK1, U(0x20));
+	ret = TSI_Reset();
+	if (ret != ST_SUCCESS)
+		return ret;
 	ret = TSI_Get_Version(&version_code);
 	for (attempt = 0; ret == ST_WAIT_TSI_SYNC && attempt < 3U; attempt++) {
 		ret = TSI_Sync();
