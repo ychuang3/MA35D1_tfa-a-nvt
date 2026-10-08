@@ -200,6 +200,11 @@ uintptr_t sip_smc_handler(uint32_t smc_fid,
 		reg = (mmio_read_32(SYS_BA) >> 16) & 0xff;
 		if (reg == 0xa1 || reg == 0x81 || reg == 0x82)
 			SMC_RET1(handle, 1);
+		if (reg == 0x90 && (uint32_t)x1 > 650) {
+			WARN("CPU clock %ld MHz exceeds MA35D05K limit\n", x1);
+			mmio_write_32(SYS_RLKTZS, 0);
+			SMC_RET1(handle, 1);
+		}
 
 		ret = ma35d1_set_cpu_clock(cpu_clk);
 		if (ret == 1) {
