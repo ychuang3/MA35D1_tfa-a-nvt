@@ -259,6 +259,11 @@ static uintptr_t std_svc_smc_handler(uint32_t smc_fid,
 		/* Return the version of current implementation */
 		SMC_RET2(handle, STD_SVC_VERSION_MAJOR, STD_SVC_VERSION_MINOR);
 
+	/* Keep unsupported feature probes quiet after service dispatch. */
+	case ARM_TRNG_VERSION:
+	case U(0xc4000190):	/* RSI_ABI_VERSION */
+		SMC_RET1(handle, SMC_UNK);
+
 	default:
 		VERBOSE("Unimplemented Standard Service Call: 0x%x \n", smc_fid);
 		SMC_RET1(handle, SMC_UNK);
