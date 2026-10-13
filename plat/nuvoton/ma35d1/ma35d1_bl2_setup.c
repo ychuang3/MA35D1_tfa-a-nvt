@@ -5,6 +5,8 @@
  */
 
 #include <assert.h>
+
+#include <arch_helpers.h>
 #include <string.h>
 
 #include <drivers/arm/sp804_delay_timer.h>
@@ -20,6 +22,7 @@
 #include "ma35d1_private.h"
 #include <ma35d1_crypto.h>
 #include <tsi_cmd.h>
+#include <ma35d1_version_info.h>
 
 #if FIP_DE_AES
 static __inline unsigned int Swap32(unsigned int val)
@@ -371,6 +374,17 @@ int bl2_plat_handle_post_image_load(unsigned int image_id)
 	case BL33_IMAGE_ID:
 		/* BL33 expects to receive the primary CPU MPID (through r0) */
 		bl_mem_params->ep_info.args.arg0 = 0xffff & read_mpidr();
+		bl_mem_params->ep_info.args.arg1 = 0U;
+#if OTP_ANTI_ROLLBACK
+		if (mmio_read_32(MA35D1_VERSION_INFO_BASE +
+				 MA35D1_VERSION_INFO_MAGIC_OFFSET) !=
+		    MA35D1_VERSION_INFO_MAGIC)
+			return -1;
+		dsbsy();
+		bl_mem_params->ep_info.args.arg1 =
+			mmio_read_32(MA35D1_VERSION_INFO_BASE +
+				     MA35D1_VERSION_INFO_LINUX_OTP_OFFSET);
+#endif
 		bl_mem_params->ep_info.spsr = ma35d1_get_spsr_for_bl33_entry();
 		break;
 

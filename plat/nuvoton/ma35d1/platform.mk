@@ -40,6 +40,15 @@ $(eval $(call add_define,DDR_AUTO_DETECT))
 FIP_DE_AES ?= 0
 $(eval $(call add_define,FIP_DE_AES))
 
+MA35_ANTI_ROLLBACK_AB_BOOT ?= 0
+$(eval $(call assert_boolean,MA35_ANTI_ROLLBACK_AB_BOOT))
+$(eval $(call add_define,MA35_ANTI_ROLLBACK_AB_BOOT))
+
+MA35_BL2_VERSION ?= 0
+MA35_BL31_VERSION ?= 0
+$(eval $(call add_define,MA35_BL2_VERSION))
+$(eval $(call add_define,MA35_BL31_VERSION))
+
 # RMA changes OTP lifecycle state; enable only for the intended service image.
 MA35D1_ENABLE_RMA ?= 0
 $(eval $(call assert_boolean,MA35D1_ENABLE_RMA))

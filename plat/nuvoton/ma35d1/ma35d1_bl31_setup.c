@@ -6,6 +6,8 @@
 
 #include <assert.h>
 
+#include <arch_helpers.h>
+
 #include <common/debug.h>
 #include <plat/arm/common/arm_config.h>
 #include <plat/arm/common/plat_arm.h>
@@ -14,6 +16,13 @@
 #include <drivers/arm/gicv2.h>
 
 #include <lib/debugfs.h>
+#include <lib/mmio.h>
+#include <ma35d1_version_info.h>
+
+#if MA35_ANTI_ROLLBACK_AB_BOOT && \
+    ((MA35_BL31_VERSION < 0) || (MA35_BL31_VERSION > UINT32_MAX))
+#error "BL31 firmware version must fit a nonnegative 32-bit counter"
+#endif
 
 #include "ma35d1_private.h"
 
@@ -30,6 +39,28 @@ void bl31_early_platform_setup2(u_register_t arg0,
 {
 	/* Initialize the platform config for future decision making */
 	ma35d1_config_setup();
+
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+	NOTICE("BL31: version %u\n", (unsigned int)MA35_BL31_VERSION);
+#if OTP_ANTI_ROLLBACK
+	if (mmio_read_32(MA35D1_VERSION_INFO_BASE +
+			 MA35D1_VERSION_INFO_MAGIC_OFFSET) !=
+	    MA35D1_VERSION_INFO_MAGIC) {
+		ERROR("BL31: missing verified version record\n");
+		panic();
+	}
+	dsbsy();
+	if ((uint32_t)MA35_BL31_VERSION <
+	    mmio_read_32(MA35D1_VERSION_INFO_BASE +
+			 MA35D1_VERSION_INFO_FIP_OTP_OFFSET)) {
+		ERROR("BL31 firmware version rollback detected\n");
+		panic();
+	}
+#endif
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_FIP_IMAGE_OFFSET, MA35_BL31_VERSION);
+	dsbsy();
+#endif
 
 	/*************************************************************/
 	/*

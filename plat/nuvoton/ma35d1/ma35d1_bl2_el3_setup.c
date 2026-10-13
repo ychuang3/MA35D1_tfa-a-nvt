@@ -24,8 +24,9 @@
 
 #if OTP_ANTI_ROLLBACK
 /* Increase the count for releases that require a higher OTP version floor. */
-#define MA35D1_BL2_FW_VERSION_COUNT	0U
-#if MA35D1_BL2_FW_VERSION_COUNT > OTP_BL2_CTR_MAX_VALUE
+#define MA35D1_BL2_FW_VERSION_COUNT	MA35_BL2_VERSION
+#if (MA35D1_BL2_FW_VERSION_COUNT < 0) || \
+    (MA35D1_BL2_FW_VERSION_COUNT > OTP_BL2_CTR_MAX_VALUE)
 #error "BL2 firmware counter exceeds OTP capacity"
 #endif
 
@@ -499,6 +500,14 @@ void bl2_early_platform_setup2(u_register_t arg0 __unused,
 
 #if OTP_ANTI_ROLLBACK
 	ma35d1_bl2_check_rollback();
+#else
+	/* No verified OTP floor is available in this build; do not reuse SRAM. */
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_BL2_OTP_OFFSET, 0U);
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_FIP_OTP_OFFSET, 0U);
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_LINUX_OTP_OFFSET, 0U);
 #endif
 
 #if MA35D1_ENABLE_RMA
@@ -506,6 +515,13 @@ void bl2_early_platform_setup2(u_register_t arg0 __unused,
 #endif
 
 	ma35d1_ddr_init();
+
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+	/* OTP-enabled builds already rejected a lower BL2 count before DDR. */
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_BL2_IMAGE_OFFSET, MA35_BL2_VERSION);
+	NOTICE("BL2: version %u\n", (unsigned int)MA35_BL2_VERSION);
+#endif
 
 	/*
 	 * Initialize Interconnect for this cluster during cold boot.

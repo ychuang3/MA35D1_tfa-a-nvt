@@ -18,6 +18,11 @@
 
 #include <platform_def.h>
 
+#if defined(MA35_ANTI_ROLLBACK_AB_BOOT) && MA35_ANTI_ROLLBACK_AB_BOOT
+#include <string.h>
+#include <ma35d1_ab_boot.h>
+#endif
+
 /*******************************************************************************
  * This function loads SCP_BL2/BL3x images and returns the ep_info for
  * the next executable image.
@@ -40,6 +45,9 @@ struct entry_point_info *bl2_load_images(void)
 	assert(bl2_load_info->h.version >= VERSION_2);
 	bl2_node_info = bl2_load_info->head;
 
+#if defined(MA35_ANTI_ROLLBACK_AB_BOOT) && MA35_ANTI_ROLLBACK_AB_BOOT
+retry_images:
+#endif
 	while (bl2_node_info != NULL) {
 		/*
 		 * Perform platform setup before loading the image,
@@ -60,7 +68,11 @@ struct entry_point_info *bl2_load_images(void)
 		err = bl2_plat_handle_pre_image_load(bl2_node_info->image_id);
 		if (err != 0) {
 			ERROR("BL2: Failure in pre image load handling (%i)\n", err);
+#if defined(MA35_ANTI_ROLLBACK_AB_BOOT) && MA35_ANTI_ROLLBACK_AB_BOOT
+			goto try_backup;
+#else
 			plat_error_handler(err);
+#endif
 		}
 
 		if ((bl2_node_info->image_info->h.attr &
@@ -71,7 +83,11 @@ struct entry_point_info *bl2_load_images(void)
 			if (err != 0) {
 				ERROR("BL2: Failed to load image id %u (%i)\n",
 				      bl2_node_info->image_id, err);
+#if defined(MA35_ANTI_ROLLBACK_AB_BOOT) && MA35_ANTI_ROLLBACK_AB_BOOT
+				goto try_backup;
+#else
 				plat_error_handler(err);
+#endif
 			}
 		} else {
 			INFO("BL2: Skip loading image id %u\n", bl2_node_info->image_id);
@@ -81,7 +97,11 @@ struct entry_point_info *bl2_load_images(void)
 		err = bl2_plat_handle_post_image_load(bl2_node_info->image_id);
 		if (err != 0) {
 			ERROR("BL2: Failure in post image load handling (%i)\n", err);
+#if defined(MA35_ANTI_ROLLBACK_AB_BOOT) && MA35_ANTI_ROLLBACK_AB_BOOT
+			goto try_backup;
+#else
 			plat_error_handler(err);
+#endif
 		}
 
 		/* Go to next image */
@@ -107,4 +127,20 @@ struct entry_point_info *bl2_load_images(void)
 	plat_flush_next_bl_params();
 
 	return bl2_to_next_bl_params->head->ep_info;
+
+#if defined(MA35_ANTI_ROLLBACK_AB_BOOT) && MA35_ANTI_ROLLBACK_AB_BOOT
+try_backup:
+	if (ma35d1_try_backup_fip() != 0)
+		plat_error_handler(err);
+
+#if TRUSTED_BOARD_BOOT
+	/* Authenticate the backup's own certificate chain from the root. */
+	memset(auth_img_flags, 0, sizeof(auth_img_flags));
+#endif
+	bl2_load_info = plat_get_bl_image_load_info();
+	assert(bl2_load_info != NULL);
+	assert(bl2_load_info->head != NULL);
+	bl2_node_info = bl2_load_info->head;
+	goto retry_images;
+#endif
 }
