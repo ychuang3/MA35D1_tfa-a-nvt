@@ -311,7 +311,7 @@ static int ma35d1_io_spinor_setup(int is_quad)
 #endif
 
 #if MA35_ANTI_ROLLBACK_AB_BOOT
-int ma35d1_try_backup_fip(void)
+int ma35_try_backup_fip(void)
 {
 #ifndef NVT_FIP_MMAP
 	size_t primary = fip_block_spec.offset;

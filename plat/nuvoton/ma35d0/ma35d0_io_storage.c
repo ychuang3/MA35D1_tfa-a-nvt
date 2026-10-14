@@ -5,6 +5,11 @@
  */
 
 #include <assert.h>
+#include <errno.h>
+
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+#include <plat/nuvoton/common/ma35_ab_boot.h>
+#endif
 
 #include <platform_def.h>
 
@@ -22,18 +27,26 @@
 
 //#define NVT_FIP_MMAP
 
-int ma35d0_nand_init(struct io_block_dev_spec **block_dev_spec, long *offset);
-int ma35d0_spinand_init(struct io_block_dev_spec **block_dev_spec, long *offset, int is_quad);
-int ma35d0_spinor_init(struct io_block_dev_spec **block_dev_spec, long *offset, int is_quad);
-int ma35d0_sdhc_init(struct io_block_dev_spec **block_dev_spec, long *offset, int sdhc);
+int ma35d0_nand_init(struct io_block_dev_spec **block_dev_spec, struct io_offset *offset);
+int ma35d0_spinand_init(struct io_block_dev_spec **block_dev_spec, struct io_offset *offset, int is_quad);
+int ma35d0_spinor_init(struct io_block_dev_spec **block_dev_spec, struct io_offset *offset, int is_quad);
+int ma35d0_sdhc_init(struct io_block_dev_spec **block_dev_spec, struct io_offset *offset, int sdhc);
 
 /* IO devices */
 static const io_dev_connector_t *fip_dev_con;
 static uintptr_t fip_dev_handle;
 
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+int is_fip_backup;
+#endif
+
 #ifndef NVT_FIP_MMAP
 static const io_dev_connector_t *backend_dev_con;
 static uintptr_t backend_dev_handle;
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+static size_t offset_backup;
+static size_t backup_block_size;
+#endif
 
 static io_block_spec_t fip_block_spec = {
 	.length = MA35D0_FIP_SIZE
@@ -214,6 +227,9 @@ static int ma35d0_io_block_setup(struct io_block_dev_spec *block_dev_spec)
 {
 	int ret;
 
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+	backup_block_size = block_dev_spec->block_size;
+#endif
 	block_dev_spec->buffer.offset = MA35D0_FIP_BASE;
 	block_dev_spec->buffer.length = MA35D0_FIP_SIZE;
 
@@ -228,13 +244,16 @@ static int ma35d0_io_block_setup(struct io_block_dev_spec *block_dev_spec)
 static int ma35d0_io_sdhc_setup(int sdhc)
 {
 	struct io_block_dev_spec *block_dev_spec;
-	long offset;
+	struct io_offset offset = {0};
 	int ret;
 
 	ret = ma35d0_sdhc_init(&block_dev_spec, &offset, sdhc);
 	if (ret)
 		return ret;
-	fip_block_spec.offset = offset;
+	fip_block_spec.offset = offset.offset;
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+	offset_backup = offset.offset_backup;
+#endif
 
 	return ma35d0_io_block_setup(block_dev_spec);
 }
@@ -242,13 +261,16 @@ static int ma35d0_io_sdhc_setup(int sdhc)
 static int ma35d0_io_nand_setup(void)
 {
 	struct io_block_dev_spec *block_dev_spec;
-	long offset;
+	struct io_offset offset = {0};
 	int ret;
 
 	ret = ma35d0_nand_init(&block_dev_spec, &offset);
 	if (ret)
 		return ret;
-	fip_block_spec.offset = offset;
+	fip_block_spec.offset = offset.offset;
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+	offset_backup = offset.offset_backup;
+#endif
 
 	return ma35d0_io_block_setup(block_dev_spec);
 }
@@ -256,13 +278,16 @@ static int ma35d0_io_nand_setup(void)
 static int ma35d0_io_spinand_setup(int is_quad)
 {
 	struct io_block_dev_spec *block_dev_spec;
-	long offset;
+	struct io_offset offset = {0};
 	int ret;
 
 	ret = ma35d0_spinand_init(&block_dev_spec, &offset, is_quad);
 	if (ret)
 		return ret;
-	fip_block_spec.offset = offset;
+	fip_block_spec.offset = offset.offset;
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+	offset_backup = offset.offset_backup;
+#endif
 
 	return ma35d0_io_block_setup(block_dev_spec);
 }
@@ -270,15 +295,46 @@ static int ma35d0_io_spinand_setup(int is_quad)
 static int ma35d0_io_spinor_setup(int is_quad)
 {
 	struct io_block_dev_spec *block_dev_spec;
-	long offset;
+	struct io_offset offset = {0};
 	int ret;
 
 	ret = ma35d0_spinor_init(&block_dev_spec, &offset, is_quad);
 	if (ret)
 		return ret;
-	fip_block_spec.offset = offset;
+	fip_block_spec.offset = offset.offset;
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+	offset_backup = offset.offset_backup;
+#endif
 
 	return ma35d0_io_block_setup(block_dev_spec);
+}
+#endif
+
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+int ma35_try_backup_fip(void)
+{
+#ifndef NVT_FIP_MMAP
+	size_t primary = fip_block_spec.offset;
+
+	if ((is_fip_backup != 0) || (offset_backup == 0U) ||
+	    (backup_block_size == 0U) ||
+	    ((offset_backup % backup_block_size) != 0U) ||
+	    (offset_backup > SIZE_MAX - fip_block_spec.length))
+		return -EINVAL;
+	/* Both complete FIPs must occupy distinct, non-overlapping slots. */
+	if ((offset_backup >= primary &&
+	     offset_backup - primary < fip_block_spec.length) ||
+	    (offset_backup < primary &&
+	     primary - offset_backup < fip_block_spec.length))
+		return -EINVAL;
+
+	fip_block_spec.offset = offset_backup;
+	is_fip_backup = 1;
+	NOTICE("BL2: retrying backup FIP at 0x%zx\n", offset_backup);
+	return 0;
+#else
+	return -ENOTSUP;
+#endif
 }
 #endif
 

@@ -33,7 +33,7 @@ void plat_flush_next_bl_params(void)
 bl_load_info_t *plat_get_bl_image_load_info(void)
 {
 #if MA35_ANTI_ROLLBACK_AB_BOOT
-	return ma35d1_get_bl_image_load_info();
+	return ma35_get_bl_image_load_info();
 #else
 	return get_bl_load_info_from_mem_params_desc();
 #endif

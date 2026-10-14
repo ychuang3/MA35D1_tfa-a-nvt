@@ -20,7 +20,7 @@
 
 #if defined(MA35_ANTI_ROLLBACK_AB_BOOT) && MA35_ANTI_ROLLBACK_AB_BOOT
 #include <string.h>
-#include <ma35d1_ab_boot.h>
+#include <plat/nuvoton/common/ma35_ab_boot.h>
 #endif
 
 /*******************************************************************************
@@ -130,7 +130,7 @@ retry_images:
 
 #if defined(MA35_ANTI_ROLLBACK_AB_BOOT) && MA35_ANTI_ROLLBACK_AB_BOOT
 try_backup:
-	if (ma35d1_try_backup_fip() != 0)
+	if (ma35_try_backup_fip() != 0)
 		plat_error_handler(err);
 
 #if TRUSTED_BOARD_BOOT

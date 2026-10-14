@@ -145,7 +145,7 @@ REGISTER_BL_IMAGE_DESCS(bl2_mem_params_descs)
 /* Keep retry metadata out of the small BL2 stack. */
 static bl_mem_params_node_t primary_load_state[ARRAY_SIZE(bl2_mem_params_descs)];
 
-bl_load_info_t *ma35d1_get_bl_image_load_info(void)
+bl_load_info_t *ma35_get_bl_image_load_info(void)
 {
 	if (is_fip_backup == 0)
 		memcpy(primary_load_state, bl2_mem_params_descs,

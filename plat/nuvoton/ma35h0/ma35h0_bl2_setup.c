@@ -272,6 +272,8 @@ int bl2_plat_handle_post_image_load(unsigned int image_id)
 	case BL33_IMAGE_ID:
 		/* BL33	expects	to receive the primary CPU MPID	(through r0) */
 		bl_mem_params->ep_info.args.arg0 = 0xffff & read_mpidr();
+		/* No verified kernel OTP floor is available on this platform. */
+		bl_mem_params->ep_info.args.arg1 = 0U;
 		bl_mem_params->ep_info.spsr = ma35h0_get_spsr_for_bl33_entry();
 		break;
 

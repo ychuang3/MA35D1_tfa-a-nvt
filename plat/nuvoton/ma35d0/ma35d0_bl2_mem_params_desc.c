@@ -6,6 +6,11 @@
 
 #include <platform_def.h>
 
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+#include <string.h>
+#include <plat/nuvoton/common/ma35_ab_boot.h>
+#endif
+
 #include <common/bl_common.h>
 #include <common/desc_image_load.h>
 #include <plat/common/platform.h>
@@ -135,3 +140,20 @@ static bl_mem_params_node_t bl2_mem_params_descs[] = {
 };
 
 REGISTER_BL_IMAGE_DESCS(bl2_mem_params_descs)
+
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+/* Keep retry metadata out of the small BL2 stack. */
+static bl_mem_params_node_t primary_load_state[ARRAY_SIZE(bl2_mem_params_descs)];
+
+bl_load_info_t *ma35_get_bl_image_load_info(void)
+{
+	if (is_fip_backup == 0)
+		memcpy(primary_load_state, bl2_mem_params_descs,
+		       sizeof(primary_load_state));
+	else
+		memcpy(bl2_mem_params_descs, primary_load_state,
+		       sizeof(primary_load_state));
+
+	return get_bl_load_info_from_mem_params_desc();
+}
+#endif

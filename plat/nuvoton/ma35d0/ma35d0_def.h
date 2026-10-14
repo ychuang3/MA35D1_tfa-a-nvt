@@ -8,6 +8,7 @@
 #define MA35D0_DEF_H
 
 #include <lib/utils_def.h>
+#include <plat/nuvoton/common/ma35_version_info.h>
 
 #ifndef MA35D0_CLUSTER_COUNT
 #define MA35D0_CLUSTER_COUNT		1
@@ -47,7 +48,11 @@
 #define	MA35D0_DTB_SIZE			U(0x00002000)
 
 #define	MA35D0_BL31_BASE		U(0x28025000)
-#define	MA35D0_BL31_SIZE		U(0x0001A000)	/* 0x2803C000 is reserved to IBR */
+/*
+ * Reserve the shared version record and the following TSI scratch buffer.
+ * The BSP also notes IBR usage from 0x2803C000; its private layout is unknown.
+ */
+#define MA35D0_BL31_SIZE	(MA35_VERSION_INFO_BASE - MA35D0_BL31_BASE)
 
 #define	MA35D0_BL32_SIZE		U(0x00200000)
 

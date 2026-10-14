@@ -29,7 +29,7 @@ Region                    Base                    Limit
 ========================= ======================= =======================
 BL2                       ``0x28000000``          ``0x28023000``
 Preloaded platform DTB    ``0x28023000``          ``0x28025000``
-BL31                      ``0x28025000``          ``0x2803a000``
+BL31                      ``0x28025000``          ``0x2803ec00``
 BL32 / OP-TEE             ``0x8f800000``          ``0x8fa00000``
 BL33 / U-Boot             ``0x85500000``          ``0x85700000``
 SCP_BL2 staging           ``0x85000000``          ``0x85080000``
@@ -129,6 +129,30 @@ limit. ``LOG_LEVEL=20`` retains NOTICE and higher-priority messages.
 disabled by default; enabling ``USE_DEBUGFS=1`` may exceed the BL31 SRAM
 budget, especially without link-time optimisation. Do not enlarge the
 linker limit into the Boot ROM reservation to accommodate it.
+
+Firmware versions and backup FIP
+-------------------------------
+
+``MA35_BL2_VERSION`` and ``MA35_BL31_VERSION`` are numeric image versions;
+both default to zero. ``MA35_ANTI_ROLLBACK_AB_BOOT`` also defaults to zero.
+Enable backup FIP retry and print the versions at NOTICE level with::
+
+    make PLAT=ma35d1 MA35_ANTI_ROLLBACK_AB_BOOT=1 \
+        MA35_BL2_VERSION=1 MA35_BL31_VERSION=1 bl2 bl31
+
+Configure a distinct backup FIP location in the selected firmware DTB using
+``nand-image-backup-offset``, ``spinand-image-backup-offset``,
+``spinor-image-backup-offset`` or ``mmc-image-backup-offset``. Both complete
+FIPs must fit the storage layout. The default SPI NOR backup offset equals
+the primary offset and must be changed to enable NOR fallback. Backup is
+tried once on a returned BL2 image-loading error; it follows the same
+authentication policy as the primary FIP.
+
+With ``OTP_ANTI_ROLLBACK=1``, the BL2 version is a monotonic OTP count.
+A lower BL2 count is rejected; a higher count advances OTP. The optional
+BL31 version check runs after handoff from BL2, so its failure cannot
+trigger the BL2 backup retry. Exporting the kernel floor to BL33 does not
+itself enforce kernel rollback protection.
 
 Optional Trusted Board Boot
 ---------------------------

@@ -5,6 +5,9 @@
  */
 
 #include <assert.h>
+#include <stdint.h>
+
+#include <arch_helpers.h>
 
 #include <common/debug.h>
 #include <plat/arm/common/arm_config.h>
@@ -14,6 +17,12 @@
 #include <drivers/arm/gicv2.h>
 
 #include <lib/debugfs.h>
+#include <lib/mmio.h>
+#include <plat/nuvoton/common/ma35_version_info.h>
+
+#if (MA35_BL31_VERSION < 0) || (MA35_BL31_VERSION > UINT32_MAX)
+#error "BL31 firmware version must fit a nonnegative 32-bit value"
+#endif
 
 #include "ma35d0_private.h"
 
@@ -30,6 +39,14 @@ void bl31_early_platform_setup2(u_register_t arg0,
 {
 	/* Initialize the platform config for future decision making */
 	ma35d0_config_setup();
+
+#if MA35_ANTI_ROLLBACK_AB_BOOT
+	/* Report the image version without inventing an OTP-backed floor. */
+	NOTICE("BL31: version %u\n", (unsigned int)MA35_BL31_VERSION);
+	mmio_write_32(MA35_VERSION_INFO_BASE +
+		      MA35_VERSION_INFO_FIP_IMAGE_OFFSET, MA35_BL31_VERSION);
+	dsbsy();
+#endif
 
 	/*************************************************************/
 	/*

@@ -124,6 +124,29 @@ Build Procedure
 		--trusted-key-cert fiptool_images/trusted-key-cert.key-crt \
 		fip.bin
 
+Firmware versions and backup FIP
+-------------------------------
+
+``MA35_BL2_VERSION`` and ``MA35_BL31_VERSION`` are numeric image versions;
+both default to zero. ``MA35_ANTI_ROLLBACK_AB_BOOT`` also defaults to zero.
+Enable backup FIP retry and print the versions at NOTICE level with::
+
+    make PLAT=ma35d0 MA35_ANTI_ROLLBACK_AB_BOOT=1 \
+        MA35_BL2_VERSION=1 MA35_BL31_VERSION=1 bl2 bl31
+
+Configure a distinct backup FIP location in the selected firmware DTB using
+``nand-image-backup-offset``, ``spinand-image-backup-offset``,
+``spinor-image-backup-offset`` or ``mmc-image-backup-offset``. Both complete
+FIPs must fit the storage layout. The default SPI NOR backup offset equals
+the primary offset and must be changed to enable NOR fallback. Backup is
+tried once on a returned BL2 image-loading error; it follows the same
+authentication policy as the primary FIP.
+
+OTP counter integration is not implemented for this platform;
+``OTP_ANTI_ROLLBACK=1`` is rejected. A/B retry and image version reporting
+do not provide OTP-backed rollback protection, and the kernel floor passed
+to BL33 is zero.
+
 How to deploy
 -------------
 
