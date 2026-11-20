@@ -14,6 +14,7 @@
 #include <tools_share/uuid.h>
 
 #include <ma35d1_sip_svc.h>
+#include <ma35d1_version_info.h>
 #include <drivers/nuvoton/ma35d1_pmic.h>
 #include "ma35d1_private.h"
 #include "include/ma35d1_crypto.h"
@@ -139,6 +140,26 @@ uintptr_t sip_smc_handler(uint32_t smc_fid,
 	uint32_t volt;
 	int ret;
 	int cpu_clk = 0;
+
+	/* Read only the public version words without unlocking protected registers. */
+	if (smc_fid == SIP_SVC_READ_SRAM) {
+		if (!is_caller_non_secure(flags))
+			SMC_RET1(handle, SMC_UNK);
+
+		switch (x1) {
+		case MA35D1_VERSION_INFO_BASE + MA35D1_VERSION_INFO_MAGIC_OFFSET:
+		case MA35D1_VERSION_INFO_BASE + MA35D1_VERSION_INFO_BL2_IMAGE_OFFSET:
+		case MA35D1_VERSION_INFO_BASE + MA35D1_VERSION_INFO_FIP_IMAGE_OFFSET:
+		case MA35D1_VERSION_INFO_BASE + MA35D1_VERSION_INFO_BL2_OTP_OFFSET:
+		case MA35D1_VERSION_INFO_BASE + MA35D1_VERSION_INFO_FIP_OTP_OFFSET:
+		case MA35D1_VERSION_INFO_BASE + MA35D1_VERSION_INFO_LINUX_OTP_OFFSET:
+			SMC_RET1(handle, mmio_read_32((uintptr_t)x1));
+		default:
+			WARN("SIP_SVC_READ_SRAM - invalid address 0x%lx!\n",
+			     (unsigned long)x1);
+			SMC_RET1(handle, SMC_UNK);
+		}
+	}
 
 	/* Handle this read-only request before the legacy register unlock. */
 	if (smc_fid == SIP_SVC_GET_REGISTER) {

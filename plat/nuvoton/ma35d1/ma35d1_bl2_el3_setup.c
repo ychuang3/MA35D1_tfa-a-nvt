@@ -498,6 +498,12 @@ void bl2_early_platform_setup2(u_register_t arg0 __unused,
 		      MA35D1_VERSION_INFO_MAGIC_OFFSET, 0U);
 	dsbsy();
 
+	/* Public image-version words must not retain a previous boot's data. */
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_BL2_IMAGE_OFFSET, 0U);
+	mmio_write_32(MA35D1_VERSION_INFO_BASE +
+		      MA35D1_VERSION_INFO_FIP_IMAGE_OFFSET, 0U);
+
 #if OTP_ANTI_ROLLBACK
 	ma35d1_bl2_check_rollback();
 #else
