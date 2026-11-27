@@ -290,7 +290,12 @@ void ma35d1_ddr_init(void)
 	/* DDR control register clock gating enable */
 	mmio_write_32(SYS_BA + 0x70,
 		      (mmio_read_32(SYS_BA + 0x70) & ~0x00800000));
-	mmio_write_32(CLK_BA + 0x04, 0x35);
+	/* Preserve the M4 clock only for a WDT1-only reset of A35. */
+	if (((mmio_read_32(SYS_RSTSTS) & U(0x00ffffff)) == BIT_32(10)) &&
+	    ((mmio_read_32(SYS_IPRST0) & BIT_32(3)) == 0U))
+		mmio_write_32(CLK_BA + 0x04, 0x37);
+	else
+		mmio_write_32(CLK_BA + 0x04, 0x35);
 
 	/* Restore CLK_CLKSEL0. */
 	mmio_write_32(CLK_BA + 0x18, clk_sel0);

@@ -364,6 +364,14 @@ void __init ma35d1_config_setup(void)
 	/* Set the PLL */
 	ma35d1_clock_setup();
 
+	/* Enable A35 watchdog resets and exclude M4 from WDT1 reset. */
+	mmio_clrsetbits_32(SYS_BA + U(0x14), BIT_32(18),
+			   BIT_32(16) | BIT_32(17));
+
+	/* Start the boot watchdog with a 2^16-clock timeout. */
+	mmio_write_32(U(0x40440000),
+		      BIT_32(1) | BIT_32(7) | (U(6) << 8));
+
 	/* Get the BL2 metadata word. */
 	{
 		unsigned int *ptr, *p;
@@ -521,9 +529,6 @@ void plat_ma35d1_init(void)
 				    cells[i+1]);
 		}
 	}
-
-	/* enable WDT1/WDT2 reset */
-	mmio_write_32((SYS_BA+0x14), 0x70000);
 
 	/* Start M4 after configuring peripheral attribution. */
 #ifdef MA35D1_LOAD_SCP_BL2

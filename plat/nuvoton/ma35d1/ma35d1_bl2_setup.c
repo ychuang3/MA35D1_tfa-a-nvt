@@ -389,11 +389,22 @@ int bl2_plat_handle_post_image_load(unsigned int image_id)
 		break;
 
 	case SCP_BL2_IMAGE_ID:
-		/* The subsequent handling of SCP_BL2 is platform specific. */
-		err = plat_ma35d1_bl2_handle_scp_bl2(&bl_mem_params->image_info);
-		if (err != 0) {
-			WARN("Failure in platform-specific handling of SCP_BL2 image.\n");
+		/* Keep only an M4 surviving a WDT1-only reset of A35. */
+		if ((SCPBL2_BASE == U(0x24000000)) &&
+		    ((mmio_read_32(SYS_RSTSTS) & U(0x00ffffff)) ==
+		     BIT_32(10)) &&
+		    ((mmio_read_32(SYS_IPRST0) & BIT_32(3)) == 0U)) {
+			INFO("Keep the running M4 image\n");
+		} else {
+			err = plat_ma35d1_bl2_handle_scp_bl2(
+				&bl_mem_params->image_info);
+			if (err != 0) {
+				WARN("Failure in platform-specific handling of SCP_BL2 image.\n");
+			}
 		}
+		/* Acknowledge observed flags, including our own M4 reset. */
+		mmio_write_32(SYS_RSTSTS,
+			      mmio_read_32(SYS_RSTSTS) & U(0x00ffffff));
 		break;
 
 	default:

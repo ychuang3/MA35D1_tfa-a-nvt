@@ -12,6 +12,7 @@
 #include <plat/arm/common/arm_config.h>
 #include <plat/arm/common/plat_arm.h>
 #include <plat/common/platform.h>
+#include <platform_def.h>
 #include <drivers/generic_delay_timer.h>
 #include <drivers/arm/gicv2.h>
 
@@ -193,4 +194,11 @@ void bl31_platform_setup(void)
 
 void bl31_plat_runtime_setup(void)
 {
+	/* Disable the boot watchdog before entering the next image. */
+	mmio_write_32(SYS_RLKTZS, U(0x59));
+	mmio_write_32(SYS_RLKTZS, U(0x16));
+	mmio_write_32(SYS_RLKTZS, U(0x88));
+	mmio_write_32(U(0x40440000), 0U);
+	dsbsy();
+	mmio_write_32(SYS_RLKTZS, 0U);
 }

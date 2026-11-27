@@ -501,8 +501,10 @@ static void __dead2 ma35h0_system_off(void)
 static void __dead2 ma35h0_system_reset(void)
 {
 	ma35h0_UnlockReg();
-	mmio_clrsetbits_32(SYS_IPRST0, ~U(0x8), 0x1);
-	mmio_clrsetbits_32(SYS_IPRST0, ~U(0x8), 0x0);
+
+	/* Reset the A35 subsystem through WDT1. */
+	mmio_write_32(U(0x40440000), BIT_32(1) | BIT_32(7));
+	dsbsy();
 
 	while (1)
 		;

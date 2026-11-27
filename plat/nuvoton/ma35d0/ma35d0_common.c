@@ -284,6 +284,14 @@ void __init ma35d0_config_setup(void)
 	/* Set the PLL */
 	ma35d0_clock_setup();
 
+	/* Enable A35 watchdog resets and exclude M4 from WDT1 reset. */
+	mmio_clrsetbits_32(SYS_BA + U(0x14), BIT_32(18),
+			   BIT_32(16) | BIT_32(17));
+
+	/* Start the boot watchdog with a 2^16-clock timeout. */
+	mmio_write_32(U(0x40440000),
+		      BIT_32(1) | BIT_32(7) | (U(6) << 8));
+
 }
 
 
@@ -404,9 +412,6 @@ void plat_ma35d0_init(void)
 				    cells[i+1]);
 		}
 	}
-
-	/* enable WDT1 reset */
-	mmio_write_32((SYS_BA+0x14), 0x50000);
 
 	/* Signal the AMP secondary when its warm address matches. */
 	if (SCPBL2_BASE == mmio_read_32(SYS_BA + 0x48))
