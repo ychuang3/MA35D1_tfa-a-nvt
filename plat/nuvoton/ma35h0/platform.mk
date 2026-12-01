@@ -47,6 +47,10 @@ MA35_ANTI_ROLLBACK_AB_BOOT ?= 0
 $(eval $(call assert_boolean,MA35_ANTI_ROLLBACK_AB_BOOT))
 $(eval $(call add_define,MA35_ANTI_ROLLBACK_AB_BOOT))
 
+MA35_SYSTEM_RESET_WDT1 ?= 0
+$(eval $(call assert_boolean,MA35_SYSTEM_RESET_WDT1))
+$(eval $(call add_define,MA35_SYSTEM_RESET_WDT1))
+
 MA35_BL2_VERSION ?= 0
 MA35_BL31_VERSION ?= 0
 $(eval $(call add_define,MA35_BL2_VERSION))

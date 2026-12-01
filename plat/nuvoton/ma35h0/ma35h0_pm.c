@@ -502,8 +502,14 @@ static void __dead2 ma35h0_system_reset(void)
 {
 	ma35h0_UnlockReg();
 
+#if MA35_SYSTEM_RESET_WDT1
 	/* Reset the A35 subsystem through WDT1. */
 	mmio_write_32(U(0x40440000), BIT_32(1) | BIT_32(7));
+#else
+	/* Reset the whole chip while preserving a held M4 reset bit. */
+	mmio_clrsetbits_32(SYS_IPRST0, ~U(0x8), 0x1);
+	mmio_clrsetbits_32(SYS_IPRST0, ~U(0x8), 0x0);
+#endif
 	dsbsy();
 
 	while (1)
