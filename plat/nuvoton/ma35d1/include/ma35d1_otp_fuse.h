@@ -48,7 +48,9 @@
 					 OTP_FUSE_CTR_BITS_PER_WORD)
 
 /* Select the TSI or direct-controller path according to SYS_CHIPCFG[8]. */
+#if OTP_ANTI_ROLLBACK
 int ma35d1_otp_read(uint32_t addr, uint32_t *data);
+#endif
 int ma35d1_otp_program(uint32_t addr, uint32_t data);
 
 /*

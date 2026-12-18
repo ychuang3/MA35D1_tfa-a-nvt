@@ -42,6 +42,7 @@ static int otp_wait_ready(void)
 	return 0;
 }
 
+#if OTP_ANTI_ROLLBACK
 int ma35d1_otp_read(uint32_t addr, uint32_t *data)
 {
 	uint32_t status;
@@ -79,6 +80,7 @@ int ma35d1_otp_read(uint32_t addr, uint32_t *data)
 	*data = mmio_read_32(OTP_DATA);
 	return 0;
 }
+#endif /* OTP_ANTI_ROLLBACK */
 
 int ma35d1_otp_program(uint32_t addr, uint32_t data)
 {
