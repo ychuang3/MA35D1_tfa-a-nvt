@@ -35,8 +35,10 @@ int ma35h0_fip_verify(uintptr_t base, size_t size) {
 	unsigned char image[256];
 	char *param = (char *)(TSI_PARAM_BASE);
 
-	if (size <= 0)
-		return 0;
+	if (size <= sizeof(IMAGE_INFO_T)) {
+		ERROR("Invalid encrypted FIP image size.\n");
+		return 1;
+	}
 
 	image_info = (IMAGE_INFO_T *)image;
 	memcpy(image,(unsigned char *)base + size - sizeof(IMAGE_INFO_T), sizeof(IMAGE_INFO_T));
@@ -101,9 +103,6 @@ int ma35h0_fip_verify(uintptr_t base, size_t size) {
 
 int ma35h0_fip_deaes(uintptr_t base, size_t size) {
 	uint32_t status;
-
-	if (size == 0U)
-		return 0;
 
 	if (size <= sizeof(IMAGE_INFO_T))
 		return 1;
@@ -262,18 +261,24 @@ int bl2_plat_handle_post_image_load(unsigned int image_id)
 	assert(bl_mem_params !=	NULL);
 
 #if FIP_DE_AES
-	if(ma35h0_fip_verify(bl_mem_params->image_info.image_base,bl_mem_params->image_info.image_size)!=0) {
-		ERROR("ECC authenticate	fail.\n");
+	/* Skip crypto only for an intentionally unloaded, empty image. */
+	if (((bl_mem_params->image_info.h.attr & IMAGE_ATTRIB_SKIP_LOADING) == 0U) ||
+	    (bl_mem_params->image_info.image_size != 0U)) {
+		if (ma35h0_fip_verify(bl_mem_params->image_info.image_base,
+					    bl_mem_params->image_info.image_size) != 0) {
+			ERROR("ECC authenticate	fail.\n");
 #if MA35_ANTI_ROLLBACK_AB_BOOT
-		return -1;
+			return -1;
 #else
-		while(1);
+			while (1)
+				;
 #endif
-	}
-	if (ma35h0_fip_deaes(bl_mem_params->image_info.image_base,
-				   bl_mem_params->image_info.image_size) != 0) {
-		ERROR("FIP decryption failed.\n");
-		return -1;
+		}
+		if (ma35h0_fip_deaes(bl_mem_params->image_info.image_base,
+					   bl_mem_params->image_info.image_size) != 0) {
+			ERROR("FIP decryption failed.\n");
+			return -1;
+		}
 	}
 #endif
 	switch (image_id) {
