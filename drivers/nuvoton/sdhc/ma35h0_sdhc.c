@@ -100,7 +100,9 @@ static void sdh_set_clock(struct mmc *mmc, unsigned int clock)
 	}
 	div >>= 1;
 
-	clk |= (div & 0xff) << 8;
+	/* CLK_CTRL_R has an 8-bit lower and a 2-bit upper divider field. */
+	clk |= (div & 0xffU) << 8;
+	clk |= (div & 0x300U) >> 2;
 	clk |= 0x01;    //SDHCI_CLOCK_INT_EN;
 	mmio_write_16(mmc->base+SDH_CLOCK_CONTROL, clk);
 
