@@ -100,9 +100,13 @@ int ma35h0_fip_verify(uintptr_t base, size_t size) {
 }
 
 int ma35h0_fip_deaes(uintptr_t base, size_t size) {
+	uint32_t status;
 
-	if (size <= 0)
+	if (size == 0U)
 		return 0;
+
+	if (size <= sizeof(IMAGE_INFO_T))
+		return 1;
 
 	/* AES,	channel	0, AES decode, CFB mode, key 256, in/out swap */
 	mmio_write_32(AES_IV(0), 0);
@@ -113,26 +117,33 @@ int ma35h0_fip_deaes(uintptr_t base, size_t size) {
 	/* AES decrypt */
 	mmio_write_32(AES_SADDR, base);
 	mmio_write_32(AES_DADDR, base);
-	mmio_write_32(AES_CNT, (size - sizeof(IMAGE_INFO_T)));
+	mmio_write_32(AES_CNT, size - sizeof(IMAGE_INFO_T));
 
 	/* 0x2<<KSCTL_RSSRC_Pos	| KSCTL_RSRC_Msk | 8 */
 	mmio_write_32(AES_KSCTL, (0x2<<6) | (0x1<<5) | 8);	/* from	KS_OTP */
+
+	/* Clear stale AES completion/error flags before starting DMA. */
+	mmio_write_32(INTSTS, INTSTS_AESIF | INTSTS_AESEIF);
 
 	/* ((AES_MODE_CFB << CRPT_AES_CTL_OPMODE_Pos) |
 	   (AES_KEY_SIZE_256 <<	CRPT_AES_CTL_KEYSZ_Pos)) |
 	   CRPT_AES_CTL_INSWAP_Msk | CRPT_AES_CTL_OUTSWAP_Msk |
 	   CRPT_AES_CTL_DMAEN_Msk | CRPT_AES_CTL_DMALAST_Msk | CRPT_AES_CTL_START_Msk  */
 	mmio_write_32(AES_CTL, ((2<<8) | (2<<2)) | (1<<23) | (1<<22) | (1<<7) | (1<<5) | (1<<0));
-	while (1)
-	{
-		/* CRPT_INTSTS_AESIF_Msk|CRPT_INTSTS_AESEIF_Msk	*/
-		if(mmio_read_32(INTSTS)	& ((1<<0)|(1<<1)) )
-		{
-			mmio_write_32(INTSTS,((1<<0)|(1<<1)));
-			break;
-		}
-	}
+	/* Wait for AES completion or error and for the engine to become idle. */
+	do {
+		status = mmio_read_32(INTSTS) & (INTSTS_AESIF | INTSTS_AESEIF);
+	} while (status == 0U);
+
+	while ((mmio_read_32(AES_STS) & AES_STS_BUSY) != 0U)
+		;
+
+	status |= mmio_read_32(INTSTS) & (INTSTS_AESIF | INTSTS_AESEIF);
+	mmio_write_32(INTSTS, status);
 	inv_dcache_range(base, size);
+
+	if ((status & INTSTS_AESEIF) != 0U)
+		return 1;
 
 	return 0;
 }
@@ -259,7 +270,11 @@ int bl2_plat_handle_post_image_load(unsigned int image_id)
 		while(1);
 #endif
 	}
-	ma35h0_fip_deaes(bl_mem_params->image_info.image_base,bl_mem_params->image_info.image_size);
+	if (ma35h0_fip_deaes(bl_mem_params->image_info.image_base,
+				   bl_mem_params->image_info.image_size) != 0) {
+		ERROR("FIP decryption failed.\n");
+		return -1;
+	}
 #endif
 	switch (image_id) {
 	case BL32_IMAGE_ID:
