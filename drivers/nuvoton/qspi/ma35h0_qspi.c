@@ -479,10 +479,37 @@ static int ma35h0_spinor_reset(void)
 }
 
 
+/* The controller is configured for 32-bit data with byte reorder. */
+static void spinor_read_data(unsigned int len, unsigned int *buf)
+{
+	uint32_t data;
+
+	while (len != 0U) {
+		mmio_write_32(REG_QSPI0_TX, 0x00);
+		while ((mmio_read_32(REG_QSPI0_STATUS) & 0x01U) != 0U)
+			;
+		data = mmio_read_32(REG_QSPI0_RX);
+
+		if (len < sizeof(data)) {
+			uint8_t *tail = (uint8_t *)buf;
+
+			/* Byte reorder puts the first received byte in bits [7:0]. */
+			do {
+				*tail++ = (uint8_t)data;
+				data >>= 8;
+			} while (--len != 0U);
+			break;
+		}
+
+		*buf++ = data;
+		len -= sizeof(data);
+	}
+}
+
 int spinor_single_read(unsigned int addr, unsigned int len, unsigned int *buf)
 {
-	int volatile i;
-	unsigned int count;
+	if (len == 0U)
+		return 0;
 
 	mmio_write_32(REG_QSPI0_SSCTL, 0x01);   // CS0 low
 
@@ -501,13 +528,7 @@ int spinor_single_read(unsigned int addr, unsigned int len, unsigned int *buf)
 	mmio_write_32(REG_QSPI0_CTL, (mmio_read_32(REG_QSPI0_CTL) & ~0x1F00) | (1<<19));
 
 	// read data
-	count = (len / 4) + 1;
-	for (i=0; i<count; i++)
-	{
-		mmio_write_32(REG_QSPI0_TX, 0x00);
-		while(mmio_read_32(REG_QSPI0_STATUS) & 0x01);
-		*buf++ = mmio_read_32(REG_QSPI0_RX);
-	}
+	spinor_read_data(len, buf);
 	mmio_write_32(REG_QSPI0_SSCTL, 0x05);   // CS0 high
 	// set DWIDTH to 8 bit and disable byte reorder
 	mmio_write_32(REG_QSPI0_CTL, (mmio_read_32(REG_QSPI0_CTL) & ~0x80000) | (8<<8));
@@ -573,7 +594,9 @@ int ma35h0_spinor_quad_enable(struct ma35h0_qspi_info *spinor)
 int spinor_quad_read(struct ma35h0_qspi_info *spinor, unsigned int addr, unsigned int len, unsigned int *buf)
 {
 	int volatile i;
-	int volatile count;
+
+	if (len == 0U)
+		return 0;
 
 	ma35h0_spinor_quad_enable(spinor);
 
@@ -622,14 +645,7 @@ int spinor_quad_read(struct ma35h0_qspi_info *spinor, unsigned int addr, unsigne
 	mmio_write_32(REG_QSPI0_CTL, mmio_read_32(REG_QSPI0_CTL) | 0x1);
 	while((mmio_read_32(REG_QSPI0_STATUS) & 0x8000) == 0);
 
-	count = (len / 4) + 1;
-	// read data
-	for (i=0; i<count; i++)
-	{
-		mmio_write_32(REG_QSPI0_TX, 0x00);
-		while(mmio_read_32(REG_QSPI0_STATUS) & 0x01);
-		*buf++ = mmio_read_32(REG_QSPI0_RX);
-	}
+	spinor_read_data(len, buf);
 
 	mmio_write_32(REG_QSPI0_SSCTL, 0x05);   // CS0 high
 	mmio_write_32(REG_QSPI0_CTL, mmio_read_32(REG_QSPI0_CTL) & (~0x1));
