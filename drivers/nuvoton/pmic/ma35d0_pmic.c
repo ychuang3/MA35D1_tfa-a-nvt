@@ -234,17 +234,11 @@ unsigned int ma35d0_read_pmic_data(
 	int j = RETRY_COUNT;
 
 	while (j-- > 0) {
-		if (ma35d0_read_i2c_data(u32Addr, u32Data) == 2) {
-			break;
-		}
+		if (ma35d0_read_i2c_data(u32Addr, u32Data) == 2)
+			return 1;
 	}
 
-	if (j <= 0) {
-		//WARN("\nREAD PMIC DATA ERROR!\n");
-		return 0;
-	}
-
-	return 1;
+	return 0;
 }
 
 unsigned int ma35d0_write_pmic_data(unsigned int u32Addr, unsigned int u32Data)
@@ -252,17 +246,11 @@ unsigned int ma35d0_write_pmic_data(unsigned int u32Addr, unsigned int u32Data)
 	int j = RETRY_COUNT;
 
 	while (j-- > 0) {
-		if (ma35d0_write_i2c_data(u32Addr, u32Data) == 1) {
-			break;
-		}
+		if (ma35d0_write_i2c_data(u32Addr, u32Data) == 1)
+			return 1;
 	}
 
-	if (j <= 0) {
-		/* WARN("\nWRITE PMIC DATA ERROR [%d]!\n", j); */
-		return 0;
-	}
-
-	return 1;
+	return 0;
 }
 
 void ma35d0_i2c0_init(unsigned int sys_clk)
