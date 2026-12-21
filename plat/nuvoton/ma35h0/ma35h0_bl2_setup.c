@@ -29,6 +29,7 @@ static __inline	unsigned int Swap32(unsigned int val)
 
 int ma35h0_fip_verify(uintptr_t base, size_t size) {
 	int j, k;
+	uint32_t status;
 	IMAGE_INFO_T *image_info;
 	unsigned int shaDigest[8], tmpbuf[8], *ptr;
 	unsigned char image[256];
@@ -57,14 +58,23 @@ int ma35h0_fip_verify(uintptr_t base, size_t size) {
 
 	/* calculate SHA-256 HASH */
 	SHA_SetDMATransfer(base, size-sizeof(IMAGE_INFO_T));
+	/* Clear stale SHA completion/error flags before starting DMA. */
+	mmio_write_32(INTSTS, INTSTS_HMACIF | INTSTS_HMACEIF);
 	SHA_Start(CRYPTO_DMA_ONE_SHOT);
 
-	/* Wait for SHA completion or error before reading the digest. */
-	while (1) {
-		if (mmio_read_32(INTSTS) & ((1 << 24) | (1 << 25))) {
-			mmio_write_32(INTSTS, ((1 << 24) | (1 << 25)));
-			break;
-		}
+	/* Wait for a terminal event and for the SHA engine/DMA to become idle. */
+	do {
+		status = mmio_read_32(INTSTS) & (INTSTS_HMACIF | INTSTS_HMACEIF);
+	} while (status == 0U);
+
+	while ((mmio_read_32(HMAC_STS) & (HMAC_STS_BUSY | HMAC_STS_DMABUSY)) != 0U)
+		;
+
+	status |= mmio_read_32(INTSTS) & (INTSTS_HMACIF | INTSTS_HMACEIF);
+	mmio_write_32(INTSTS, status);
+	if ((status & INTSTS_HMACEIF) != 0U) {
+		ERROR("SHA operation failed\n");
+		return 1;
 	}
 
 	SHA_Read(shaDigest);
