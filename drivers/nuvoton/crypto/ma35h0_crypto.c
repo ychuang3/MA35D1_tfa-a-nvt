@@ -402,7 +402,7 @@ void SHA_Read(unsigned int u32Digest[])
   */
 int ECC_VerifySignature_KS(char *message, int x_ksnum, int y_ksnum, char *R, char *S)
 {
-	char temp_hex_str[64];
+	char temp_hex_str[64 + 1]; /* P-256 hex digits and NUL. */
 	unsigned int temp_result1[18], temp_result2[18];
 	unsigned int temp_x[18], temp_y[18];
 	unsigned int ksxy;
