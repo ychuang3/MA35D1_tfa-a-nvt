@@ -394,20 +394,18 @@ static int ma35d1_block_isbad(struct ma35d1_nand_info *nand, unsigned int pba)
 }
 
 
-static uint32_t prio_badblock_count(struct ma35d1_nand_info *nand,
-				    uint32_t block)
+/* Account for bad blocks before the requested logical block. */
+static uint32_t skip_prior_badblocks(struct ma35d1_nand_info *nand,
+				     uint32_t block)
 {
-	int i = 5;
-	int bad_block_count = 0;
-
-	do {
+	for (uint32_t i = 5U; i < block; i++) {
 		if (ma35d1_block_isbad(nand, i))
-			bad_block_count++;
-		i++;
-	} while (i <= block);
+			block++;
+	}
 
-	return bad_block_count;
+	return block;
 }
+
 
 static size_t parse_nand_read(struct ma35d1_nand_info *nand, int lba, uintptr_t buf, size_t size)
 {
@@ -419,7 +417,7 @@ static size_t parse_nand_read(struct ma35d1_nand_info *nand, int lba, uintptr_t 
 	uintptr_t p = buf;
 	int page_count, ret;
 
-	block += prio_badblock_count(nand, block);
+	block = skip_prior_badblocks(nand, block);
 
 	while (pages_to_read) {
 		ret = ma35d1_block_isbad(nand, block);

@@ -323,20 +323,18 @@ static int ma35d1_spinand_block_isbad(struct ma35d1_qspi_info *spinand, unsigned
 }
 
 
-static uint32_t prio_badblock_count(struct ma35d1_qspi_info *spinand,
-				    uint32_t block)
+/* Account for bad blocks before the requested logical block. */
+static uint32_t skip_prior_badblocks(struct ma35d1_qspi_info *spinand,
+				     uint32_t block)
 {
-	int i = 0;
-	int bad_block_count = 0;
-
-	do {
+	for (uint32_t i = 0U; i < block; i++) {
 		if (ma35d1_spinand_block_isbad(spinand, i))
-			bad_block_count++;
-		i++;
-	} while (i <= block);
+			block++;
+	}
 
-	return bad_block_count;
+	return block;
 }
+
 
 static size_t parse_spinand_read(struct ma35d1_qspi_info *spinand, int lba, uintptr_t buf, size_t size)
 {
@@ -348,7 +346,7 @@ static size_t parse_spinand_read(struct ma35d1_qspi_info *spinand, int lba, uint
 	uintptr_t p = buf;
 	int page_count, ret;
 
-	block += prio_badblock_count(spinand, block);
+	block = skip_prior_badblocks(spinand, block);
 
 	while (pages_to_read) {
 		ret = ma35d1_spinand_block_isbad(spinand, block);
