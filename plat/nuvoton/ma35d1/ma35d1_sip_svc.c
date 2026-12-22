@@ -5,6 +5,7 @@
  */
 
 #include <assert.h>
+#include <stdbool.h>
 
 #include <common/debug.h>
 #include <common/runtime_svc.h>
@@ -33,7 +34,8 @@ static unsigned int CAPLL_MODE[8] = {
 };
 
 static uint32_t eppl_div_restore = 0xFFFFFFFF;
-static uint32_t eppl_ctl1 = 0x1, vppl_ctl1 = 0x1;
+static uint32_t eppl_ctl1, vppl_ctl1;
+static bool low_speed_active;
 
 static inline void ma35d1_unlock_reg(void)
 {
@@ -255,14 +257,21 @@ uintptr_t sip_smc_handler(uint32_t smc_fid,
 			ma35d1_set_cpu_clock(CPU_PLL_500);
 			if ((mmio_read_32(SYS_CHIPCFG) & (1 << 8)) == 0)
 				TSI_Set_Clock(0x80235A);
-			mmio_write_32(CLK_PLL4CTL1, eppl_ctl1);
-			mmio_write_32(CLK_PLL5CTL1, vppl_ctl1);
+			if (low_speed_active) {
+				mmio_write_32(CLK_PLL4CTL1, eppl_ctl1);
+				mmio_write_32(CLK_PLL5CTL1, vppl_ctl1);
+				low_speed_active = false;
+			}
 		} else {
 			ma35d1_set_cpu_clock(CPU_PLL_125);
 			if ((mmio_read_32(SYS_CHIPCFG) & (1 << 8)) == 0)
 				TSI_Set_Clock(0x802312);
-			eppl_ctl1 = mmio_read_32(CLK_PLL4CTL1);
-			vppl_ctl1 = mmio_read_32(CLK_PLL5CTL1);
+			/* Keep the first snapshot until low-speed mode is left. */
+			if (!low_speed_active) {
+				eppl_ctl1 = mmio_read_32(CLK_PLL4CTL1);
+				vppl_ctl1 = mmio_read_32(CLK_PLL5CTL1);
+				low_speed_active = true;
+			}
 			mmio_write_32(CLK_PLL4CTL1, eppl_ctl1 | 0x70);
 			mmio_write_32(CLK_PLL5CTL1, vppl_ctl1 | 0x70);
 		}
