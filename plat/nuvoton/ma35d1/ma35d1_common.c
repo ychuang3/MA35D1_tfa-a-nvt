@@ -560,12 +560,12 @@ void plat_ma35d1_init(void)
 /* bit fields for REG_CLK_PLLxCTL0 ~ REG_CLK_PLLxCTL2, where x = 2 ~ 5 */
 #define PLL_CTL0_FBDIV_POS	0
 #define PLL_CTL0_INDIV_POS	12
-#define PLL_CTL0_MODE		GENMASK(19, 18)
+#define PLL_CTL0_MODE_POS	18
 #define PLL_CTL0_SSRATE		GENMASK(30, 20)
 #define PLL_CTL1_PD		BIT(0)
 #define PLL_CTL1_BP		BIT(1)
 #define PLL_CTL1_OUTDIV_POS	4
-#define PLL_CTL1_FRAC		GENMASK(31, 24)
+#define PLL_CTL1_FRAC_POS	8
 #define PLL_CTL2_SLOPE		GENMASK(23, 0)
 
 #define INDIV_MIN		1
@@ -588,6 +588,7 @@ static int ma35d1_pll_find_closest(unsigned long rate, unsigned long parent_rate
 	unsigned long min_diff = U(0xffffffff);
 	int fbdiv_min, fbdiv_max;
 	int p, m, n;
+	unsigned int best_n = 0;
 
 	*freq = 0;
 	if (rate < PLL_FCLKO_MIN_FREQ || rate > PLL_FCLKO_MAX_FREQ)
@@ -627,8 +628,8 @@ static int ma35d1_pll_find_closest(unsigned long rate, unsigned long parent_rate
 
 				diff = (rate > fout) ? (rate - fout) : (fout - rate);
 				if (diff < min_diff) {
-					reg_ctl[0] = (m << PLL_CTL0_INDIV_POS) |
-					     (n << PLL_CTL0_FBDIV_POS);
+					best_n = n;
+					reg_ctl[0] = m << PLL_CTL0_INDIV_POS;
 					reg_ctl[1] = p << PLL_CTL1_OUTDIV_POS;
 					*freq = fout;
 					min_diff = diff;
@@ -641,5 +642,17 @@ static int ma35d1_pll_find_closest(unsigned long rate, unsigned long parent_rate
 out:
 	if (*freq == 0)
 		return -1; /* cannot find even one valid setting */
+
+	if (pll_mode == PLL_MODE_FRAC) {
+		/* Convert the hundredths into the 24-bit binary fraction. */
+		uint32_t frac = (((best_n % 100U) << 24) + 50U) / 100U;
+
+		reg_ctl[0] |= (PLL_MODE_FRAC << PLL_CTL0_MODE_POS) |
+			      ((best_n / 100U) << PLL_CTL0_FBDIV_POS);
+		reg_ctl[1] |= frac << PLL_CTL1_FRAC_POS;
+	} else {
+		reg_ctl[0] |= best_n << PLL_CTL0_FBDIV_POS;
+	}
+
 	return 0;
 }
