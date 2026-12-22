@@ -395,7 +395,7 @@ void plat_ma35h0_init(void)
 
 		for (i = 0; i < count; i += 3) {
 			reg = mmio_read_32(SSPCC_BASE+cells[i]) &
-					    ~(0x3 << cells[i+1]);
+					    ~(0x3U << cells[i+1]);
 			mmio_write_32(SSPCC_BASE+cells[i], reg |
 				    cells[i+2] << cells[i+1]);
 		}
@@ -407,7 +407,7 @@ void plat_ma35h0_init(void)
 
 		for (i = 0; i < count; i += 3) {
 			reg = mmio_read_32(SSPCC_BASE+cells[i]) &
-					    ~(0x3 << cells[i+1]);
+					    ~(0x3U << cells[i+1]);
 			mmio_write_32(SSPCC_BASE+cells[i],  reg | cells[i+2] <<
 				    cells[i+1]);
 		}
