@@ -207,7 +207,7 @@ void ma35h0_ddr_pd(void)
 	mmio_write_32((UMCTL2_BA + 0x8b0), 0x00000000); /* AXI port6 */
 
 	/* wait DDR AXI port0 ~ DDR AXI port6 idle */
-	while ((mmio_read_32((UMCTL2_BA + 0x3fc)) & 0x003f003f) != 0x00000000)
+	while ((mmio_read_32((UMCTL2_BA + 0x3fc)) & 0x007f007fU) != 0x00000000)
 		;
 	/* enter DDR software self-refresh mode */
 	mmio_write_32((UMCTL2_BA + 0x30), mmio_read_32((UMCTL2_BA + 0x30)) | 0x20);
