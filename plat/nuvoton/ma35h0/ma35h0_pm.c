@@ -166,13 +166,19 @@ void ma35h0_deep_power_down(void)
 }
 #else
 
+static uint32_t ddr_selfref_en = 1U;
+
 void ma35h0_ddr_pd(void)
 {
+	uint32_t pwrctl;
+
 	/* Set ddrc core clock gating circuit bypass */
 	mmio_write_32(SYS_BASE + MISCFCR, mmio_read_32(SYS_BASE + MISCFCR) | (1 << 23));
 
-	/* disable powerdown_en and selfref_en */
-	mmio_write_32(UMCTL2_BA + 0x30, mmio_read_32((UMCTL2_BA + 0x30)) & ~(0x3));
+	/* Save automatic self-refresh policy before disabling low-power modes. */
+	pwrctl = mmio_read_32(UMCTL2_BA + 0x30);
+	ddr_selfref_en = pwrctl & 0x1U;
+	mmio_write_32(UMCTL2_BA + 0x30, pwrctl & ~0x3U);
 
 	/* enable static registers write enable */
 	mmio_write_32((UMCTL2_BA + 0x328), 0x00000001);
@@ -270,8 +276,9 @@ void ma35h0_ddr_wk(void)
 	/* disable static registers write enable */
 	mmio_write_32((UMCTL2_BA + 0x328), 0x00000000);
 
-	/* enable powerdown_en and selfref_en */
-	mmio_write_32((UMCTL2_BA + 0x30), mmio_read_32((UMCTL2_BA + 0x30)) | 0x3);
+	/* Enable power-down and restore the automatic self-refresh setting. */
+	mmio_write_32(UMCTL2_BA + 0x30,
+		      (mmio_read_32(UMCTL2_BA + 0x30) & ~0x1U) | 0x2U | ddr_selfref_en);
 
 	/* Set ddrc core clock gating circuit enable */
 	mmio_write_32((0x40460070), mmio_read_32(0x40460070) & ~(0x00800000));
