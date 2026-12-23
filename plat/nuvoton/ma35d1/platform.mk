@@ -12,6 +12,7 @@ MA35D1_MAX_CPUS_PER_CLUSTER	:= 2
 MA35D1_MAX_PE_PER_CPU	:= 1
 
 RESET_TO_BL2		:=	1
+BL2_LINKER_SCRIPT_SOURCES += plat/nuvoton/ma35d1/ma35d1_bl2_metadata.ld.S
 
 # Preserve the original console input support.
 ENABLE_CONSOLE_GETC	:=	1

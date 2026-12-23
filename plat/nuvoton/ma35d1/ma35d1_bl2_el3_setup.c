@@ -485,11 +485,31 @@ static void ma35d1_try_enter_rma(void)
 }
 #endif
 
+static void __init ma35d1_save_bl2_offset(void)
+{
+	extern const char __MA35D1_BL2_IMAGE_END__[];
+	uintptr_t image_end = (uintptr_t)__MA35D1_BL2_IMAGE_END__;
+	uintptr_t trailer;
+	uint32_t offset = 0;
+
+	/* NuWriter always pads to the next 32-bit word. */
+	trailer = (image_end + sizeof(uint32_t)) &
+		  ~(uintptr_t)(sizeof(uint32_t) - 1U);
+	if (mmio_read_32(trailer) == U(0x4e565420))
+		offset = mmio_read_32(trailer + sizeof(uint32_t));
+
+	mmio_write_32(U(0x2803fff0), offset);
+	dsbsy();
+}
+
 void bl2_early_platform_setup2(u_register_t arg0 __unused,
 				  u_register_t arg1 __unused,
 				  u_register_t arg2 __unused,
 				  u_register_t arg3 __unused)
 {
+	/* Capture the packaged offset before further BL2 initialization. */
+	ma35d1_save_bl2_offset();
+
 	/* Initialize the platform config for future decision making */
 	ma35d1_config_setup();
 
