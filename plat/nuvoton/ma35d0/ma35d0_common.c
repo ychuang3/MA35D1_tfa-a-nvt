@@ -106,8 +106,8 @@ static void ma35d0_clkopin_setup(void)
 	}
 	else {
 		ClkoFreqDiv = fdt_read_uint32_default(fdt, node, "clko-freqdiv", 1);
-		mmio_write_32((CLK_CLKOCTL),
-			(mmio_read_32((CLK_CLKOCTL)) & ~0x0000000F) | ClkoFreqDiv);/* Enable FREQSEL */
+		/* Select divided output and program FREQSEL. */
+		mmio_clrsetbits_32(CLK_CLKOCTL, 0x2fU, ClkoFreqDiv & 0xfU);
 	}
 }
 
