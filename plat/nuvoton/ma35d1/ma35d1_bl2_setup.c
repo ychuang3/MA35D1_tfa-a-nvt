@@ -96,7 +96,8 @@ int ma35d1_fip_verify(uintptr_t base, size_t size) {
 			tmpbuf[j] = Swap32(*(ptr+k));
 		Reg2Hex(64, tmpbuf, (param+2304));
 
-		inv_dcache_range((uintptr_t)param, 4096);
+		/* Make CPU-written ECC parameters visible to TSI. */
+		flush_dcache_range((uintptr_t)param, TSI_PARAM_SIZE);
 
 		if(TSI_ECC_VerifySignature(0x3, 0x1, 6, 7, ((uint32_t)(uint64_t)(TSI_PARAM_BASE)))!=0)
 			return 1;
@@ -181,7 +182,7 @@ int ma35d1_fip_deaes(uintptr_t base, size_t size) {
 		inv_dcache_range(TSI_PARAM_BASE, 32);
 		for (j=0; j<32; j++)
 			*(param+j) = 0;
-		inv_dcache_range(TSI_PARAM_BASE, 32);
+		flush_dcache_range(TSI_PARAM_BASE, 32);
 		if (TSI_AES_Set_IV(sid, (unsigned int)TSI_PARAM_BASE) != 0)
 			return 1;
 		if (TSI_AES_Set_Mode(sid, 0, 0, 1, 1, 0, 0, 2, AES_KEY_SIZE_256, 5, 8) != 0)
