@@ -61,6 +61,7 @@ int ma35d1_fip_verify(uintptr_t base, size_t size) {
 				break;
 			}
 		}
+		/* Use the cache-line aligned TSI buffer for the DMA digest. */
 		if (TSI_run_sha(	1,                          /* inswap        */
 					1,                          /* outswap       */
 					0,                          /* mode_sel      */
@@ -72,7 +73,7 @@ int ma35d1_fip_verify(uintptr_t base, size_t size) {
 					8,                          /* wcnt          */
 					(size-sizeof(IMAGE_INFO_T)),	/* data_cnt      */
 					base,				/* src_addr      */
-					(long)shaDigest		/* dest_addr     */
+					TSI_PARAM_BASE		/* dest_addr     */
 					) != 0)
 		{
 				printf("\nTSI SHA command failed!!\n");
@@ -81,7 +82,7 @@ int ma35d1_fip_verify(uintptr_t base, size_t size) {
 
 		/* ECC authenticate */
 		/* parameters */
-		ptr = (unsigned int *)shaDigest;
+		ptr = (unsigned int *)param;
 		for (j=7, k=0; j>=0; j--, k++)
 			tmpbuf[j] = Swap32(*(ptr+k));
 		Reg2Hex(64, tmpbuf, param);
