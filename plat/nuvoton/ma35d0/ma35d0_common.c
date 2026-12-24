@@ -425,7 +425,7 @@ void plat_ma35d0_init(void)
 #define HZ_PER_MHZ		U(1000000)
 #define PLL_FREF_MAX_FREQ	(200 * HZ_PER_MHZ)
 #define PLL_FREF_MIN_FREQ	(1 * HZ_PER_MHZ)
-#define PLL_FREF_M_MAX_FREQ	(40 * HZ_PER_MHZ)
+#define PLL_FREF_M_MAX_FREQ	(30 * HZ_PER_MHZ)
 #define PLL_FREF_M_MIN_FREQ	(10 * HZ_PER_MHZ)
 #define PLL_FCLK_MAX_FREQ	(2400 * HZ_PER_MHZ)
 #define PLL_FCLK_MIN_FREQ	(600 * HZ_PER_MHZ)
@@ -480,14 +480,16 @@ static int ma35d0_pll_find_closest(unsigned long rate, unsigned long parent_rate
 	}
 
 	for (m = INDIV_MIN; m <= INDIV_MAX; m++) {
+		unsigned long fref_m = parent_rate / m;
+
+		if (fref_m < PLL_FREF_M_MIN_FREQ)
+			break;
+		if (fref_m > PLL_FREF_M_MAX_FREQ)
+			continue;
+
 		for (n = fbdiv_min; n <= fbdiv_max; n++) {
 			for (p = OUTDIV_MIN; p <= OUTDIV_MAX; p++) {
-				unsigned long tmp, fout, fclk, diff;
-
-				tmp = parent_rate / m;
-				if (tmp < PLL_FREF_M_MIN_FREQ ||
-				    tmp > PLL_FREF_M_MAX_FREQ)
-					continue; /* constrain */
+				unsigned long fout, fclk, diff;
 
 				fclk = parent_rate * n / m;
 				/* for 2 decimal places */
