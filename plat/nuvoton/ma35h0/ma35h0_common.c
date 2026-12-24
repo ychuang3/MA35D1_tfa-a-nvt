@@ -29,6 +29,43 @@
 #define MA35H0_GICV2		1
 #define MA35H0_GICV3		2
 
+/* PLL frequency limits */
+#define HZ_PER_MHZ		U(1000000)
+#define PLL_FREF_MAX_FREQ	(200 * HZ_PER_MHZ)
+#define PLL_FREF_MIN_FREQ	(1 * HZ_PER_MHZ)
+#define PLL_FREF_M_MAX_FREQ	(30 * HZ_PER_MHZ)
+#define PLL_FREF_M_MIN_FREQ	(10 * HZ_PER_MHZ)
+#define PLL_FCLK_MAX_FREQ	(2400 * HZ_PER_MHZ)
+#define PLL_FCLK_MIN_FREQ	(600 * HZ_PER_MHZ)
+#define PLL_FCLKO_MAX_FREQ	(2400 * HZ_PER_MHZ)
+#define PLL_FCLKO_MIN_FREQ	(85700000)
+#define PLL_SS_RATE		0x77
+#define PLL_SLOPE		0x58CFA
+
+/* bit fields for REG_CLK_PLLxCTL0 ~ REG_CLK_PLLxCTL2, where x = 2 ~ 5 */
+#define PLL_CTL0_FBDIV_POS	0
+#define PLL_CTL0_INDIV_POS	12
+#define PLL_CTL0_MODE_POS	18
+#define PLL_CTL0_SSRATE		GENMASK(30, 20)
+#define PLL_CTL1_PD		BIT(0)
+#define PLL_CTL1_BP		BIT(1)
+#define PLL_CTL1_OUTDIV_POS	4
+#define PLL_CTL1_FRAC_POS	8
+#define PLL_CTL2_SLOPE		GENMASK(23, 0)
+
+#define INDIV_MIN		1
+#define INDIV_MAX		63
+#define FBDIV_MIN		16
+#define FBDIV_MAX		2047
+#define FBDIV_FRAC_MIN		1600
+#define FBDIV_FRAC_MAX		204700
+#define OUTDIV_MIN		1
+#define OUTDIV_MAX		7
+
+#define PLL_MODE_INT		0
+#define PLL_MODE_FRAC		1
+#define PLL_MODE_SS		2
+
 /*******************************************************************************
  * arm_config holds the characteristics of the differences between the
  * three MA35H0 platforms (Base, A53_A57 & Foundation). It will be
@@ -114,6 +151,24 @@ static void ma35h0_clkopin_setup(void)
 static int ma35h0_pll_find_closest(unsigned long rate, unsigned long parent_rate,
 				   uint32_t pll_mode, uint32_t *reg_ctl,
 				   uint32_t *freq);
+
+static void ma35h0_program_pll(uintptr_t ctl0, uintptr_t ctl1,
+			      const uint32_t reg_ctl[2])
+{
+	uint32_t current_ctl1 = mmio_read_32(ctl1);
+
+	/* BL2 may have already configured this PLL. */
+	if (current_ctl1 == reg_ctl[1] && mmio_read_32(ctl0) == reg_ctl[0])
+		return;
+
+	/* Program the PLL dividers while the PLL is powered down. */
+	if ((current_ctl1 & PLL_CTL1_PD) == 0U)
+		mmio_write_32(ctl1, current_ctl1 | PLL_CTL1_PD);
+
+	mmio_write_32(ctl0, reg_ctl[0]);
+	mmio_write_32(ctl1, reg_ctl[1] | PLL_CTL1_PD);
+	mmio_write_32(ctl1, reg_ctl[1]);
+}
 
 static void ma35h0_clock_setup(void)
 {
@@ -231,8 +286,7 @@ static void ma35h0_clock_setup(void)
 	if ((pllmode[3] == 0) || (pllmode[3] == 1)) {
 		if (ma35h0_pll_find_closest(pllfreq[3], 24000000,
 					   pllmode[3], reg_ctl, &freq) == 0) {
-			mmio_write_32(CLK_PLL3CTL0, reg_ctl[0]);
-			mmio_write_32(CLK_PLL3CTL1, reg_ctl[1]);
+			ma35h0_program_pll(CLK_PLL3CTL0, CLK_PLL3CTL1, reg_ctl);
 		} else {
 			INFO("Failed to set APLL %d Hz!!\n", pllfreq[3]);
 		}
@@ -244,8 +298,7 @@ static void ma35h0_clock_setup(void)
 	if ((pllmode[5] == 0) || (pllmode[5] == 1)) {
 		if (ma35h0_pll_find_closest(pllfreq[5], 24000000,
 					   pllmode[5], reg_ctl, &freq) == 0) {
-			mmio_write_32(CLK_PLL5CTL0, reg_ctl[0]);
-			mmio_write_32(CLK_PLL5CTL1, reg_ctl[1]);
+			ma35h0_program_pll(CLK_PLL5CTL0, CLK_PLL5CTL1, reg_ctl);
 		} else {
 			INFO("Failed to set VPLL %d Hz!!\n", pllfreq[5]);
 		}
@@ -420,43 +473,6 @@ void plat_ma35h0_init(void)
 	/* lock */
 	mmio_write_32(SYS_RLKTZS, 0);
 }
-
-/* PLL frequency limits */
-#define HZ_PER_MHZ		U(1000000)
-#define PLL_FREF_MAX_FREQ	(200 * HZ_PER_MHZ)
-#define PLL_FREF_MIN_FREQ	(1 * HZ_PER_MHZ)
-#define PLL_FREF_M_MAX_FREQ	(30 * HZ_PER_MHZ)
-#define PLL_FREF_M_MIN_FREQ	(10 * HZ_PER_MHZ)
-#define PLL_FCLK_MAX_FREQ	(2400 * HZ_PER_MHZ)
-#define PLL_FCLK_MIN_FREQ	(600 * HZ_PER_MHZ)
-#define PLL_FCLKO_MAX_FREQ	(2400 * HZ_PER_MHZ)
-#define PLL_FCLKO_MIN_FREQ	(85700000)
-#define PLL_SS_RATE		0x77
-#define PLL_SLOPE		0x58CFA
-
-/* bit fields for REG_CLK_PLLxCTL0 ~ REG_CLK_PLLxCTL2, where x = 2 ~ 5 */
-#define PLL_CTL0_FBDIV_POS	0
-#define PLL_CTL0_INDIV_POS	12
-#define PLL_CTL0_MODE_POS	18
-#define PLL_CTL0_SSRATE		GENMASK(30, 20)
-#define PLL_CTL1_PD		BIT(0)
-#define PLL_CTL1_BP		BIT(1)
-#define PLL_CTL1_OUTDIV_POS	4
-#define PLL_CTL1_FRAC_POS	8
-#define PLL_CTL2_SLOPE		GENMASK(23, 0)
-
-#define INDIV_MIN		1
-#define INDIV_MAX		63
-#define FBDIV_MIN		16
-#define FBDIV_MAX		2047
-#define FBDIV_FRAC_MIN		1600
-#define FBDIV_FRAC_MAX		204700
-#define OUTDIV_MIN		1
-#define OUTDIV_MAX		7
-
-#define PLL_MODE_INT		0
-#define PLL_MODE_FRAC		1
-#define PLL_MODE_SS		2
 
 static int ma35h0_pll_find_closest(unsigned long rate, unsigned long parent_rate,
 				   uint32_t pll_mode, uint32_t *reg_ctl,
