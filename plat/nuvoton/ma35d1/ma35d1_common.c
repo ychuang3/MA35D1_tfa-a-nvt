@@ -66,6 +66,8 @@
 #define PLL_MODE_FRAC		1
 #define PLL_MODE_SS		2
 
+#define RTC_PWRCTL_HWPCLREN		BIT_32(2)
+
 /*******************************************************************************
  * arm_config holds the characteristics of the differences between the
  * three MA35D1 platforms (Base, A53_A57 & Foundation). It will be
@@ -313,17 +315,18 @@ static void ma35d1_clock_setup(void)
 			ret = fdt_read_uint32(fdt, node, "rtc-power-off-time",
 					      &pwr_off_t);
 		if (ret == 0 && pwr_off_t >= 4 && pwr_off_t <= 7) {
-			mmio_write_32(0x40410180,
-				      (mmio_read_32(0x40410180) & ~(0x3 << 12)) |
-				      ((pwr_off_t - 4) << 12) |
-				      0x5aa50044);
+			mmio_clrsetbits_32(RTC_PWRCTL, GENMASK_32(13, 12),
+					   ((pwr_off_t - 4U) << 12) |
+					   RTC_PWRCTL_PWRSTCLR_KEY | RTC_PWRCTL_PWRST |
+					   RTC_PWRCTL_HWPCLREN);
 		} else {
-			mmio_write_32(0x40410180,
-				      mmio_read_32(0x40410180) | 0x5aa50040);
+			mmio_setbits_32(RTC_PWRCTL,
+					RTC_PWRCTL_PWRSTCLR_KEY | RTC_PWRCTL_PWRST);
 		}
 	} else {
-		mmio_write_32(0x40410180,
-			      (mmio_read_32(0x40410180) & ~0xffff0040) | 0x5aa50000);
+		mmio_clrsetbits_32(RTC_PWRCTL,
+				   GENMASK_32(31, 16) | RTC_PWRCTL_PWRST,
+				   RTC_PWRCTL_PWRSTCLR_KEY);
 	}
 
 	/* Set PH8/PH9 */
