@@ -34,9 +34,8 @@ static __inline unsigned int Swap32(unsigned int val)
 int ma35d1_fip_verify(uintptr_t base, size_t size) {
 	int j, k;
 	uint32_t status;
-	IMAGE_INFO_T *image_info;
-	unsigned int shaDigest[8], tmpbuf[8], *ptr;
-	unsigned char image[256];
+	IMAGE_INFO_T image_info;
+	unsigned int words[8], tmpbuf[8], *ptr;
 	unsigned int volatile u32SysCfg;
 	char *param = (char *)(TSI_PARAM_BASE);
 
@@ -45,8 +44,8 @@ int ma35d1_fip_verify(uintptr_t base, size_t size) {
 		return 1;
 	}
 
-	image_info = (IMAGE_INFO_T *)image;
-	memcpy(image,(unsigned char *)base+size-sizeof(IMAGE_INFO_T),sizeof(IMAGE_INFO_T));
+	memcpy(&image_info, (const void *)(base + size - sizeof(image_info)),
+	       sizeof(image_info));
 	u32SysCfg = mmio_read_32(SYS_CHIPCFG);
 	if ((u32SysCfg & 0x100) == 0x000)       /* 0: TSI; 1: crypto */
 	{
@@ -87,14 +86,14 @@ int ma35d1_fip_verify(uintptr_t base, size_t size) {
 			tmpbuf[j] = Swap32(*(ptr+k));
 		Reg2Hex(64, tmpbuf, param);
 
-		ptr = (unsigned int *)image_info->signatureR;
+		memcpy(words, image_info.signatureR, sizeof(words));
 		for (j=7, k=0; j>=0; j--, k++)
-			tmpbuf[j] = Swap32(*(ptr+k));
+			tmpbuf[j] = Swap32(words[k]);
 		Reg2Hex(64, tmpbuf, (param+1728));
 
-		ptr = (unsigned int *)image_info->signatureS;
+		memcpy(words, image_info.signatureS, sizeof(words));
 		for (j=7, k=0; j>=0; j--, k++)
-			tmpbuf[j] = Swap32(*(ptr+k));
+			tmpbuf[j] = Swap32(words[k]);
 		Reg2Hex(64, tmpbuf, (param+2304));
 
 		/* Make CPU-written ECC parameters visible to TSI. */
@@ -141,19 +140,19 @@ int ma35d1_fip_verify(uintptr_t base, size_t size) {
 			return 1;
 		}
 
-		SHA_Read(shaDigest);
+		SHA_Read(words);
 		for (j=7, k=0; j>=0; j--, k++)
-			tmpbuf[j] = Swap32(shaDigest[k]);
+			tmpbuf[j] = Swap32(words[k]);
 		Reg2Hex(64, tmpbuf, param);
 
-		ptr = (unsigned int *)image_info->signatureR;
+		memcpy(words, image_info.signatureR, sizeof(words));
 		for (j=7, k=0; j>=0; j--, k++)
-			tmpbuf[j] = Swap32(*(ptr+k));
+			tmpbuf[j] = Swap32(words[k]);
 		Reg2Hex(64, tmpbuf, (param+128));
 
-		ptr = (unsigned int *)image_info->signatureS;
+		memcpy(words, image_info.signatureS, sizeof(words));
 		for (j=7, k=0; j>=0; j--, k++)
-			tmpbuf[j] = Swap32(*(ptr+k));
+			tmpbuf[j] = Swap32(words[k]);
 		Reg2Hex(64, tmpbuf, (param+256));
 
 		inv_dcache_range(base, size);
