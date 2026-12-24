@@ -614,17 +614,20 @@ static int ma35d1_pll_find_closest(unsigned long rate, unsigned long parent_rate
 			continue;
 
 		for (n = fbdiv_min; n <= fbdiv_max; n++) {
+			unsigned long fclk = parent_rate * n / m;
+
+			/* Fractional feedback values are scaled by 100. */
+			if (pll_mode != PLL_MODE_INT)
+				fclk /= 100;
+
+			if (fclk < PLL_FCLK_MIN_FREQ)
+				continue;
+			/* Increasing N can only increase the VCO frequency. */
+			if (fclk > PLL_FCLK_MAX_FREQ)
+				break;
+
 			for (p = OUTDIV_MIN; p <= OUTDIV_MAX; p++) {
-				unsigned long fout, fclk, diff;
-
-				fclk = parent_rate * n / m;
-				/* for 2 decimal places */
-				if (pll_mode != PLL_MODE_INT)
-					fclk = fclk / 100;
-
-				if (fclk < PLL_FCLK_MIN_FREQ ||
-				    fclk > PLL_FCLK_MAX_FREQ)
-					continue; /* constrain */
+				unsigned long fout, diff;
 
 				fout = fclk / p;
 				if (fout < PLL_FCLKO_MIN_FREQ ||
