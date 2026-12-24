@@ -21,7 +21,7 @@
 
 #include <drivers/nuvoton/ma35d0_nand.h>
 
-#define NAND_ROW_ADDR_THRESHOLD_MIB	128U
+#define NAND_ROW_ADDR_THRESHOLD	SZ_128M
 
 
 struct ma35d0_nand_info {
@@ -29,7 +29,7 @@ struct ma35d0_nand_info {
 	int page_size;
 	int oob_size;
 	int max_bit_corr;
-	long size;	/* NAND capacity in MiB */
+	unsigned long capacity_bytes;
 	long offset;	/* image offset in nand */
 	long offset_backup;
 };
@@ -100,7 +100,7 @@ static void ma35d0_nand_read_oob(struct ma35d0_nand_info *nand, unsigned int pag
 	mmio_write_32(REG_NANDADDR, (nand->page_size >> 8) & 0xff);
 
 	mmio_write_32(REG_NANDADDR, page & 0xff);
-	if (nand->size > NAND_ROW_ADDR_THRESHOLD_MIB) {
+	if (nand->capacity_bytes > NAND_ROW_ADDR_THRESHOLD) {
 		mmio_write_32(REG_NANDADDR, (page >> 8) & 0xff);
 		mmio_write_32(REG_NANDADDR, ((page >> 16) & 0xff) | NAND_EOA);
 	} else {
@@ -257,7 +257,7 @@ static int ma35d0_nand_read_page(struct ma35d0_nand_info *nand, unsigned int pag
 	mmio_write_32(REG_NANDADDR, 0);
 	mmio_write_32(REG_NANDADDR, 0);
 	mmio_write_32(REG_NANDADDR, page & 0xff);
-	if (nand->size > NAND_ROW_ADDR_THRESHOLD_MIB) {
+	if (nand->capacity_bytes > NAND_ROW_ADDR_THRESHOLD) {
 		mmio_write_32(REG_NANDADDR, (page >> 8) & 0xff);
 		mmio_write_32(REG_NANDADDR, ((page >> 16) & 0xff) | NAND_EOA);
 	} else {
@@ -472,7 +472,8 @@ static void *fdt = (void *)(uintptr_t)MA35D0_DTB_BASE;
 static void ma35d0_nand_setup(struct ma35d0_nand_info *nand)
 {
 	unsigned int reg = 0x04910090; /* CS0 enabled, CS1 disabled. */
-	int node, count;
+	uint32_t block_count;
+	int node;
 
 	ma35d0_nand_ctrl_init();
 
@@ -490,16 +491,17 @@ static void ma35d0_nand_setup(struct ma35d0_nand_info *nand)
 	nand->page_size = fdt_read_uint32_default(fdt, node, "nand-page-size", 2048);
 	nand->pages_per_block = fdt_read_uint32_default(fdt, node, "nand-page-count", 64);
 	nand->oob_size = fdt_read_uint32_default(fdt, node, "nand-oob-size", 0);
-	count = fdt_read_uint32_default(fdt, node, "nand-block-count", 256) / 1024;
-	nand->size = (nand->page_size / 1024) * nand->pages_per_block * count;
+	block_count = fdt_read_uint32_default(fdt, node, "nand-block-count", 256);
+	nand->capacity_bytes = (unsigned long)nand->page_size *
+			       nand->pages_per_block * block_count;
 	nand->offset = fdt_read_uint32_default(fdt, node, "nand-image-offset", 0);
 #if MA35_ANTI_ROLLBACK_AB_BOOT
 	nand->offset_backup = fdt_read_uint32_default(fdt, node,
 						     "nand-image-backup-offset", 0);
 #endif
 
-	INFO("NAND: Size %liMB, Page %i, pages per block %i, oob size %i, bit correct %i\n",
-	     nand->size, nand->page_size,
+	INFO("NAND: Size %luMB, Page %i, pages per block %i, oob size %i, bit correct %i\n",
+	     nand->capacity_bytes / SZ_1M, nand->page_size,
 	     nand->pages_per_block, nand->oob_size, nand->max_bit_corr);
 
 	switch (nand->page_size) {
