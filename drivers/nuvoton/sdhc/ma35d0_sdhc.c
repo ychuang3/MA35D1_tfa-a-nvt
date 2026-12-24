@@ -455,9 +455,8 @@ static int ma35d0_sdhc_hw_init(struct mmc *mmc)
 	/* We set the bit if the host supports voltages between 2.7 and 3.6 V */
 	cmd.cmdarg = 0x100 | 0xaa;
 	cmd.resp_type = MMC_RSP_R7;
-	sdh_send_command(mmc, &cmd, 0);
-
-	if ((cmd.response[0] & 0xff) == 0xaa) {
+	if (sdh_send_command(mmc, &cmd, 0) == 0 &&
+	    (cmd.response[0] & 0xff) == 0xaa) {
 		/* SD 2.0 */
 		mmc->version = SD_VERSION_2;
 
@@ -486,7 +485,7 @@ static int ma35d0_sdhc_hw_init(struct mmc *mmc)
 		else
 			mmc->high_capacity = 0;
 	} else {
-		/* SD 1.1 */
+		/* Try SD 1.x or eMMC. */
 		/* reset SD bus */
 		cmd.cmdidx = MMC_CMD_GO_IDLE_STATE;
 		cmd.cmdarg = 0;
