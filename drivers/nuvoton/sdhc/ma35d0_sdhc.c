@@ -470,8 +470,8 @@ static int ma35d0_sdhc_hw_init(struct mmc *mmc)
 			cmd.cmdidx = SD_CMD_APP_SEND_OP_COND;
 			cmd.resp_type = MMC_RSP_R3;
 			cmd.cmdarg = 0x40ff8000;
-			sdh_send_command(mmc, &cmd, 0);
-			if (cmd.response[0] & 0x80000000)
+			if (sdh_send_command(mmc, &cmd, 0) == 0 &&
+			    (cmd.response[0] & BIT_32(31)) != 0U)
 				break; /* OCR_BUSY */
 
 			if (timeout-- <= 0) {
@@ -514,8 +514,8 @@ static int ma35d0_sdhc_hw_init(struct mmc *mmc)
 				cmd.cmdidx = MMC_CMD_SEND_OP_COND;
 				cmd.resp_type = MMC_RSP_R3;
 				cmd.cmdarg = 0x40ff8080;
-				sdh_send_command(mmc, &cmd, 0);
-				if (cmd.response[0] & 0x80000000)
+				if (sdh_send_command(mmc, &cmd, 0) == 0 &&
+				    (cmd.response[0] & BIT_32(31)) != 0U)
 					break; /* OCR_BUSY */
 				if (timeout-- <= 0) {
 					ERROR("SD timeout\n");
@@ -542,8 +542,8 @@ static int ma35d0_sdhc_hw_init(struct mmc *mmc)
 				cmd.cmdidx = SD_CMD_APP_SEND_OP_COND;
 				cmd.resp_type = MMC_RSP_R3;
 				cmd.cmdarg = 0x00ff8000;
-				sdh_send_command(mmc, &cmd, 0);
-				if (cmd.response[0] & 0x80000000)
+				if (sdh_send_command(mmc, &cmd, 0) == 0 &&
+				    (cmd.response[0] & BIT_32(31)) != 0U)
 					break; /* OCR_BUSY */
 
 				if (timeout-- <= 0) {
