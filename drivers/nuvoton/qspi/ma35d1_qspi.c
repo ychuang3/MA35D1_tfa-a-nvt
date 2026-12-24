@@ -26,7 +26,7 @@ struct ma35d1_qspi_info {
 	int page_size;
 	int oob_size;
 	int pages_per_block;
-	long size;	/* spinand total size */
+	unsigned long capacity_bytes;
 	long offset;	/* image offset in spinand */
 	long offset_backup;
 	unsigned char   is_quad;
@@ -404,6 +404,7 @@ static void *fdt = (void *)(uintptr_t)MA35D1_DTB_BASE;
 
 static void ma35d1_spinand_setup(struct ma35d1_qspi_info *spinand)
 {
+	uint32_t block_count;
 	int node;
 
 	ma35d1_qspi_init();
@@ -421,7 +422,9 @@ static void ma35d1_spinand_setup(struct ma35d1_qspi_info *spinand)
 	spinand->page_size = fdt_read_uint32_default(fdt, node, "spinand-page-size", 2048);
 	spinand->pages_per_block = fdt_read_uint32_default(fdt, node, "spinand-page-count", 64);
 	spinand->oob_size = fdt_read_uint32_default(fdt, node, "spinand-oob-size", 0);
-	spinand->size = spinand->page_size * spinand->pages_per_block * fdt_read_uint32_default(fdt, node, "spinand-block-count", 256);
+	block_count = fdt_read_uint32_default(fdt, node, "spinand-block-count", 256);
+	spinand->capacity_bytes = (unsigned long)spinand->page_size *
+				  spinand->pages_per_block * block_count;
 	spinand->offset = fdt_read_uint32_default(fdt, node, "spinand-image-offset", 0);
 #if MA35_ANTI_ROLLBACK_AB_BOOT
 	spinand->offset_backup = fdt_read_uint32_default(fdt, node,
@@ -433,8 +436,9 @@ static void ma35d1_spinand_setup(struct ma35d1_qspi_info *spinand)
 	spinand->dummybyte2 = fdt_read_uint32_default(fdt, node, "spi-dummy2", 0);
 	spinand->SuspendInterval = fdt_read_uint32_default(fdt, node, "spi-suspend-interval", 0);
 
-	INFO("SPINAND: Size %liMB, Page %i, pages per block %i, oob size %i\n", (spinand->size/1024)/1024, spinand->page_size,
-		spinand->pages_per_block, spinand->oob_size);
+	INFO("SPINAND: Size %luMB, Page %i, pages per block %i, oob size %i\n",
+	     spinand->capacity_bytes / SZ_1M, spinand->page_size,
+	     spinand->pages_per_block, spinand->oob_size);
 
 	ma35d1_spinand_quad_disable();
 	/* reset spi nand */
