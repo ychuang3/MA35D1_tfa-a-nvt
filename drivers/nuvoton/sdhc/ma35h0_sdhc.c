@@ -416,11 +416,8 @@ static int ma35h0_sdhc_hw_init(struct mmc *mmc)
 	sdh_reset(mmc, SDH_RESET_ALL);
 	sdh_set_power(mmc);
 
-	/* Enable only interrupts served by the SD controller */
-	mmio_write_32(mmc->base +
-				 SDH_INT_ENABLE,
-				 /* SDHCI_INT_DATA_MASK | SDHCI_INT_CMD_MASK */
-				 0x027180FB);
+	/* Latch command CRC, end-bit and index errors for polling. */
+	mmio_write_32(mmc->base + SDH_INT_ENABLE, 0x027F80FB);
 	/* Mask all sdhci interrupt sources */
 	mmio_write_32(mmc->base+SDH_SIGNAL_ENABLE, 0);
 
