@@ -184,11 +184,19 @@ void ma35d1_deep_power_down(void)
 }
 #else
 
+#define DDR_AXI_CLK_MASK	U(0x7f000030)
+#define DDR_AXI_PORT_COUNT	U(7)
+#define DDR_AXI_PCTRL(port)	(UMCTL2_BA + U(0x490) + U(0xb0) * (port))
+
 static uint32_t ddr_selfref_en = 1U;
+static uint32_t ddr_axi_port_en;
+static uint32_t ddr_axi_clk_en;
 
 void ma35d1_ddr_pd(void)
 {
+	uint32_t port_en = 0U;
 	uint32_t pwrctl;
+	uint32_t sysclk0;
 
 	/* Set ddrc core clock gating circuit bypass */
 	mmio_write_32(SYS_BASE + MISCFCR, mmio_read_32(SYS_BASE + MISCFCR) | (1 << 23));
@@ -221,14 +229,13 @@ void ma35d1_ddr_pd(void)
 	/* wait DDR AXI port0 idle */
 	while ((mmio_read_32((UMCTL2_BA + 0x3fc)) & 0x00010001) != 0x00000000)
 		;
-	/* disable DDR AXI port0 ~ DDR AXI port6 */
-	mmio_write_32((UMCTL2_BA + 0x490), 0x00000000); /* AXI port0 */
-	mmio_write_32((UMCTL2_BA + 0x540), 0x00000000); /* AXI port1 */
-	mmio_write_32((UMCTL2_BA + 0x5f0), 0x00000000); /* AXI port2 */
-	mmio_write_32((UMCTL2_BA + 0x6a0), 0x00000000); /* AXI port3 */
-	mmio_write_32((UMCTL2_BA + 0x750), 0x00000000); /* AXI port4 */
-	mmio_write_32((UMCTL2_BA + 0x800), 0x00000000); /* AXI port5 */
-	mmio_write_32((UMCTL2_BA + 0x8b0), 0x00000000); /* AXI port6 */
+	for (unsigned int port = 0U; port < DDR_AXI_PORT_COUNT; port++) {
+		uintptr_t pctrl = DDR_AXI_PCTRL(port);
+
+		port_en |= (mmio_read_32(pctrl) & 1U) << port;
+		mmio_write_32(pctrl, 0U);
+	}
+	ddr_axi_port_en = port_en;
 
 	/* wait DDR AXI port0 ~ DDR AXI port6 idle */
 	while ((mmio_read_32((UMCTL2_BA + 0x3fc)) & 0x007f007fU) != 0x00000000)
@@ -239,8 +246,9 @@ void ma35d1_ddr_pd(void)
 	/* wait DDR enter software self-refresh mode */
 	while ((mmio_read_32((UMCTL2_BA + 0x04)) & 0x30) != 0x20)
 		;
-	/* disable DDR AXI port0 clock ~ DDR AXI port5 clock */
-	mmio_write_32(0x40460204, (mmio_read_32(0x40460204) & ~(0x7f000030)));
+	sysclk0 = mmio_read_32(CLK_SYSCLK0);
+	ddr_axi_clk_en = sysclk0 & DDR_AXI_CLK_MASK;
+	mmio_write_32(CLK_SYSCLK0, sysclk0 & ~DDR_AXI_CLK_MASK);
 
 	/* disable DDR core clock */
 	mmio_write_32(0x4046020C, mmio_read_32(0x4046020C) & ~(0x40000000));
@@ -253,8 +261,8 @@ void ma35d1_ddr_wk(void)
 {
 	ma35d1_UnlockReg();
 
-	/* enable DDR AXI port0 clock and DDR AXI port5 clock */
-	mmio_write_32(0x40460204, mmio_read_32(0x40460204) | 0x7f000034);
+	/* Enable AXI clocks for DDRC programming; retain the TSI clock enable. */
+	mmio_setbits_32(CLK_SYSCLK0, DDR_AXI_CLK_MASK | BIT_32(2));
 
 	/* Set ddrc core clock gating circuit bypass */
 	mmio_write_32(0x40460070, mmio_read_32(0x40460070) | 0x00800000);
@@ -276,14 +284,9 @@ void ma35d1_ddr_wk(void)
 	while ((mmio_read_32((UMCTL2_BA + 0x04)) & 0x30) != 0x00)
 		;
 
-	/* enable DDR AXI port0, DDR AXI port5, and DDR AXI port6 */
-	mmio_write_32((UMCTL2_BA + 0x490), 0x00000001); /* AXI port0 */
-	mmio_write_32((UMCTL2_BA + 0x540), 0x00000001); /* AXI port1 */
-	mmio_write_32((UMCTL2_BA + 0x5f0), 0x00000001); /* AXI port2 */
-	mmio_write_32((UMCTL2_BA + 0x6a0), 0x00000001); /* AXI port3 */
-	mmio_write_32((UMCTL2_BA + 0x750), 0x00000001); /* AXI port4 */
-	mmio_write_32((UMCTL2_BA + 0x800), 0x00000001); /* AXI port5 */
-	mmio_write_32((UMCTL2_BA + 0x8b0), 0x00000001); /* AXI port6 */
+	for (unsigned int port = 0U; port < DDR_AXI_PORT_COUNT; port++) {
+		mmio_write_32(DDR_AXI_PCTRL(port), (ddr_axi_port_en >> port) & 1U);
+	}
 
 	/* enable static registers write enable */
 	mmio_write_32((UMCTL2_BA + 0x328), 0x00000001);
@@ -300,6 +303,9 @@ void ma35d1_ddr_wk(void)
 
 	/* Set ddrc core clock gating circuit enable */
 	mmio_write_32((0x40460070), mmio_read_32(0x40460070) & ~(0x00800000));
+
+	/* Restore the pre-suspend gates only after all DDRC accesses. */
+	mmio_clrsetbits_32(CLK_SYSCLK0, DDR_AXI_CLK_MASK, ddr_axi_clk_en);
 
 	ma35d1_LockReg();
 }
