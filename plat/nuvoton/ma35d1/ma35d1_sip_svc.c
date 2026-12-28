@@ -174,6 +174,9 @@ uintptr_t sip_smc_handler(uint32_t smc_fid,
 			SMC_RET1(handle, 1);
 		}
 
+		if ((mmio_read_32(CLK_APBCLK0) & CLK_APBCLK0_RTCEN) == 0U)
+			SMC_RET1(handle, SMC_UNK);
+
 		SMC_RET1(handle, mmio_read_32((uintptr_t)x1));
 	}
 
