@@ -191,7 +191,7 @@ static int ma35d0_spinand_read_oob(struct ma35d0_qspi_info *spinand, unsigned in
 	if (ma35d0_spinand_getstatus(0xc0) & 0x20)
 	{
 		ERROR("Err-ECC\n");
-		return 1;
+		return -EBADMSG;
 	}
 	/* read data */
 	cmd[0] = 0x03;  /* page read */
@@ -310,12 +310,17 @@ static int ma35d0_spinand_block_isbad(struct ma35d0_qspi_info *spinand, unsigned
 {
 	unsigned int page = block * spinand->pages_per_block;
 	unsigned char data;
+	int ret;
 
-	ma35d0_spinand_read_oob(spinand, page, 1, &data);
+	ret = ma35d0_spinand_read_oob(spinand, page, 1, &data);
+	if (ret != 0)
+		return ret;
 	if (data != 0xff)
 		return 1;   /* bad block */
 
-	ma35d0_spinand_read_oob(spinand, page+1, 1, &data);
+	ret = ma35d0_spinand_read_oob(spinand, page + 1, 1, &data);
+	if (ret != 0)
+		return ret;
 	if (data != 0xff)
 		return 1;   /* bad block */
 
@@ -324,15 +329,19 @@ static int ma35d0_spinand_block_isbad(struct ma35d0_qspi_info *spinand, unsigned
 
 
 /* Account for bad blocks before the requested logical block. */
-static uint32_t skip_prior_badblocks(struct ma35d0_qspi_info *spinand,
-				     uint32_t block)
+static int skip_prior_badblocks(struct ma35d0_qspi_info *spinand,
+				uint32_t *block)
 {
-	for (uint32_t i = 0U; i < block; i++) {
-		if (ma35d0_spinand_block_isbad(spinand, i))
-			block++;
+	for (uint32_t i = 0U; i < *block; i++) {
+		int ret = ma35d0_spinand_block_isbad(spinand, i);
+
+		if (ret < 0)
+			return ret;
+		if (ret > 0)
+			(*block)++;
 	}
 
-	return block;
+	return 0;
 }
 
 
@@ -342,15 +351,19 @@ static size_t parse_spinand_read(struct ma35d0_qspi_info *spinand, int lba, uint
 	int page_size = spinand->page_size;
 	int pages_to_read = div_round_up(size, page_size);
 	int page = lba % pages_per_block;
-	int block = lba / pages_per_block;
+	uint32_t block = lba / pages_per_block;
 	uintptr_t p = buf;
 	int page_count, ret;
 
-	block = skip_prior_badblocks(spinand, block);
+	ret = skip_prior_badblocks(spinand, &block);
+	if (ret != 0)
+		goto out;
 
 	while (pages_to_read) {
 		ret = ma35d0_spinand_block_isbad(spinand, block);
-		if (ret) {
+		if (ret < 0)
+			goto out;
+		if (ret > 0) {
 			block++;
 			continue;
 		}
