@@ -257,18 +257,20 @@ uintptr_t sip_smc_handler(uint32_t smc_fid,
 
 	case SIP_LOW_SPEED:
 		if ((uint32_t)x1 == 0) {
-			ma35d1_set_cpu_clock(CPU_PLL_500);
-			if ((mmio_read_32(SYS_CHIPCFG) & (1 << 8)) == 0)
-				TSI_Set_Clock(0x80235A);
+			ret = ma35d1_set_cpu_clock(CPU_PLL_500);
+			if ((mmio_read_32(SYS_CHIPCFG) & (1 << 8)) == 0 &&
+			    TSI_Set_Clock(0x80235A) != 0)
+				ret = 1;
 			if (low_speed_active) {
 				mmio_write_32(CLK_PLL4CTL1, eppl_ctl1);
 				mmio_write_32(CLK_PLL5CTL1, vppl_ctl1);
 				low_speed_active = false;
 			}
 		} else {
-			ma35d1_set_cpu_clock(CPU_PLL_125);
-			if ((mmio_read_32(SYS_CHIPCFG) & (1 << 8)) == 0)
-				TSI_Set_Clock(0x802312);
+			ret = ma35d1_set_cpu_clock(CPU_PLL_125);
+			if ((mmio_read_32(SYS_CHIPCFG) & (1 << 8)) == 0 &&
+			    TSI_Set_Clock(0x802312) != 0)
+				ret = 1;
 			/* Keep the first snapshot until low-speed mode is left. */
 			if (!low_speed_active) {
 				eppl_ctl1 = mmio_read_32(CLK_PLL4CTL1);
@@ -279,7 +281,7 @@ uintptr_t sip_smc_handler(uint32_t smc_fid,
 			mmio_write_32(CLK_PLL5CTL1, vppl_ctl1 | 0x70);
 		}
 		mmio_write_32(SYS_RLKTZS, 0);
-		SMC_RET1(handle, 0);
+		SMC_RET1(handle, ret != 0);
 
 	case SIP_DDR_SELFREF:
 		if ((uint32_t)x1 == 0) {

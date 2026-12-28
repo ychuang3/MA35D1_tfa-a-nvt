@@ -211,7 +211,7 @@ uintptr_t sip_smc_handler(uint32_t smc_fid,
 	case SIP_LOW_SPEED:
 		if ((uint32_t)x1 == 0) {
 			// INFO("Leave low speed mode\n");
-			ma35h0_set_cpu_clock(CPU_PLL_500);
+			ret = ma35h0_set_cpu_clock(CPU_PLL_500);
 
 			/* un-lock */
 			do {
@@ -236,7 +236,7 @@ uintptr_t sip_smc_handler(uint32_t smc_fid,
 			}
 		} else {
 			// INFO("Enter low speed mode\n");
-			ma35h0_set_cpu_clock(CPU_PLL_125);
+			ret = ma35h0_set_cpu_clock(CPU_PLL_125);
 			/* un-lock */
 			do {
 				mmio_write_32((TSI_SYS_BASE + 0x100), 0x59);
@@ -263,7 +263,7 @@ uintptr_t sip_smc_handler(uint32_t smc_fid,
 			mmio_write_32(CLK_PLL5CTL1, vppl_ctl1 | 0x70);
 		}
 		mmio_write_32(SYS_RLKTZS, 0);
-		SMC_RET1(handle, 0);
+		SMC_RET1(handle, ret != 0);
 
 	case SIP_DDR_SELFREF:
 		if ((uint32_t)x1 == 0) {
