@@ -556,6 +556,12 @@ int ma35d0_spinor_quad_enable(struct ma35d0_qspi_info *spinor)
 	unsigned char data[2];
 	unsigned char cmd[4];
 
+	if (spinor->ReadStatusCmd != CMD_READ_STATUS &&
+	    spinor->ReadStatusCmd != CMD_READ_EVCR) {
+		ERROR("Err-Unknown\n");
+		return -EINVAL;
+	}
+
 	/* write enable */
 	cmd[0] = CMD_WRITE_ENABLE;
 	nus3500_spi_sendcmd(cmd, 1, 0, 0);
@@ -580,9 +586,7 @@ int ma35d0_spinor_quad_enable(struct ma35d0_qspi_info *spinor)
 			if ((data[0] & 0x1) == 0)
 				break;
 		}
-	}
-	else if (spinor->ReadStatusCmd == CMD_READ_EVCR)  /* micron */
-	{
+	} else { /* Micron */
 		/* read status */
 		cmd[0] = CMD_READ_EVCR;
 		nus3500_spi_sendcmd(cmd, 1, &data[0], 1);
@@ -598,22 +602,20 @@ int ma35d0_spinor_quad_enable(struct ma35d0_qspi_info *spinor)
 				break;
 		}
 	}
-	else
-	{
-		ERROR("Err-Unknown\n");
-		return 1;
-	}
 	return 0;
 }
 
 int spinor_quad_read(struct ma35d0_qspi_info *spinor, unsigned int addr, unsigned int len, unsigned int *buf)
 {
 	int volatile i;
+	int ret;
 
 	if (len == 0U)
 		return 0;
 
-	ma35d0_spinor_quad_enable(spinor);
+	ret = ma35d0_spinor_quad_enable(spinor);
+	if (ret != 0)
+		return ret;
 
 	mmio_write_32(SYS_GPD_MFPL, 0x00555555);    /* set MFP */
 	mmio_write_32(REG_QSPI0_SSCTL, 0x01);   // CS0 low
@@ -678,13 +680,15 @@ int spinor_quad_read(struct ma35d0_qspi_info *spinor, unsigned int addr, unsigne
 
 static size_t parse_spinor_read(struct ma35d0_qspi_info *spinor, int lba, uintptr_t buf, size_t size)
 {
-	if (spinor->is_quad)
-		spinor_quad_read(spinor, lba*SPINOR_BLOCK_SIZE, size, (unsigned int *)buf);
-	else
-		spinor_single_read(lba*SPINOR_BLOCK_SIZE, size, (unsigned int *)buf);
+	unsigned int addr = lba * SPINOR_BLOCK_SIZE;
+	int ret;
 
-	/* number of read bytes */
-	return size;
+	if (spinor->is_quad)
+		ret = spinor_quad_read(spinor, addr, size, (unsigned int *)buf);
+	else
+		ret = spinor_single_read(addr, size, (unsigned int *)buf);
+
+	return ret == 0 ? size : 0U;
 }
 
 
