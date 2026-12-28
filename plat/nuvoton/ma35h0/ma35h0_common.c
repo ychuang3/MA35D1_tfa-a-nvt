@@ -23,6 +23,7 @@
 #include <common/fdt_wrappers.h>
 #include <drivers/nuvoton/ma35h0_pmic.h>
 
+#include "../common/ma35_sspcc.h"
 #include "ma35h0_private.h"
 
 /* Defines for GIC Driver build time selection */
@@ -389,20 +390,10 @@ void ma35h0_timer_init(void)
 
 void plat_ma35h0_init(void)
 {
-	int value_len = 0, i, count = 0;
-	int node;
-	unsigned int cells[100 * 3];
-	unsigned int reg;
-
 	/* unlock */
 	mmio_write_32(SYS_RLKTZS, 0x59);
 	mmio_write_32(SYS_RLKTZS, 0x16);
 	mmio_write_32(SYS_RLKTZS, 0x88);
-
-	/* get device tree information */
-	if (fdt_check_header(fdt) < 0) {
-		WARN("device tree header check error.\n");
-	}
 
 	/* Unlock the TSI register domain. */
 	do {
@@ -431,43 +422,12 @@ void plat_ma35h0_init(void)
 	while (mmio_read_32((KS_BASE+0x08)) & 0x4)
 		;      /* wait for BUSY(KS_STS[2]) cleared */
 
-	node = fdt_node_offset_by_compatible(fdt, -1, "nuvoton,ma35h0-sspcc");
-	if (node < 0) {
-		WARN("The compatible property `nuvoton,ma35h0-sspcc` not found\n");
-	}
-
 	/* enable SSPCC/GPIO clock */
 	mmio_write_32(CLK_APBCLK2, mmio_read_32(CLK_APBCLK2) | 0x8);
 	mmio_write_32(CLK_SYSCLK1, mmio_read_32(CLK_SYSCLK1) | 0x3FFF0000);
 
-	/* set GPIO to TZNS */
-	for (i = 0; i < 0x38; i += 4)
-		mmio_write_32(SSPCC_BASE+0x60+i, 0x55555555);
-
-	/* get peripheral attribution from DTB */
-	if (fdt_getprop(fdt, node, "config", &value_len) != 0) {
-		count = value_len / 4;
-		fdt_read_uint32_array(fdt, node, "config", count, cells);
-
-		for (i = 0; i < count; i += 3) {
-			reg = mmio_read_32(SSPCC_BASE+cells[i]) &
-					    ~(0x3U << cells[i+1]);
-			mmio_write_32(SSPCC_BASE+cells[i], reg |
-				    cells[i+2] << cells[i+1]);
-		}
-	}
-
-	if (fdt_getprop(fdt, node, "gpio_s", &value_len) != 0) {
-		count = value_len / 4;
-		fdt_read_uint32_array(fdt, node, "gpio_s", count, cells);
-
-		for (i = 0; i < count; i += 3) {
-			reg = mmio_read_32(SSPCC_BASE+cells[i]) &
-					    ~(0x3U << cells[i+1]);
-			mmio_write_32(SSPCC_BASE+cells[i],  reg | cells[i+2] <<
-				    cells[i+1]);
-		}
-	}
+	ma35_sspcc_init(fdt, DTB_LIMIT - DTB_BASE, "nuvoton,ma35h0-sspcc",
+			SSPCC_BASE);
 
 	/* Signal the AMP secondary when its warm address matches. */
 	if (SCPBL2_BASE == mmio_read_32(SYS_BA + 0x48))

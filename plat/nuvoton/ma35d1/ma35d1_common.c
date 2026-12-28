@@ -23,6 +23,7 @@
 #include <common/fdt_wrappers.h>
 #include <drivers/nuvoton/ma35d1_pmic.h>
 
+#include "../common/ma35_sspcc.h"
 #include "ma35d1_private.h"
 
 /* Defines for GIC Driver build time selection */
@@ -468,21 +469,12 @@ void ma35d1_timer_init(void)
 
 void plat_ma35d1_init(void)
 {
-	int value_len = 0, i, count = 0;
-	int node;
-	unsigned int cells[100 * 3];
-	unsigned int reg;
 	volatile int loop_delay;
 
 	/* unlock */
 	mmio_write_32(SYS_RLKTZS, 0x59);
 	mmio_write_32(SYS_RLKTZS, 0x16);
 	mmio_write_32(SYS_RLKTZS, 0x88);
-
-	/* get device tree information */
-	if (fdt_check_header(fdt) < 0) {
-		WARN("device tree header check error.\n");
-	}
 
 	/* enable CRYPTO */
 	if ((mmio_read_32(SYS_CHIPCFG) & 0x100) == 0x100) {
@@ -532,43 +524,14 @@ void plat_ma35d1_init(void)
 			;      /* wait for BUSY(KS_STS[2]) cleared */
 	}
 
-	node = fdt_node_offset_by_compatible(fdt, -1, "nuvoton,ma35d1-sspcc");
-	if (node < 0) {
-		WARN("The compatible property `nuvoton,ma35d1-sspcc` not found\n");
-	}
 	/* Enable RTP clock */
 	mmio_write_32(CLK_SYSCLK0, mmio_read_32(CLK_SYSCLK0) | 0x2);
 	/* enable SSPCC/GPIO clock */
 	mmio_write_32(CLK_APBCLK2, mmio_read_32(CLK_APBCLK2) | 0x8);
 	mmio_write_32(CLK_SYSCLK1, mmio_read_32(CLK_SYSCLK1) | 0x3FFF0000);
-	/* set GPIO to TZNS */
-	for (i = 0; i < 0x38; i += 4)
-		mmio_write_32(SSPCC_BASE+0x60+i, 0x55555555);
 
-	/* get peripheral attribution from DTB */
-	if (fdt_getprop(fdt, node, "config", &value_len) != 0) {
-		count = value_len / 4;
-		fdt_read_uint32_array(fdt, node, "config", count, cells);
-
-		for (i = 0; i < count; i += 3) {
-			reg = mmio_read_32(SSPCC_BASE+cells[i]) &
-					    ~(0x3U << cells[i+1]);
-			mmio_write_32(SSPCC_BASE+cells[i], reg |
-				    cells[i+2] << cells[i+1]);
-		}
-	}
-
-	if (fdt_getprop(fdt, node, "gpio_s", &value_len) != 0) {
-		count = value_len / 4;
-		fdt_read_uint32_array(fdt, node, "gpio_s", count, cells);
-
-		for (i = 0; i < count; i += 3) {
-			reg = mmio_read_32(SSPCC_BASE+cells[i]) &
-					    ~(0x3U << cells[i+1]);
-			mmio_write_32(SSPCC_BASE+cells[i],  reg | cells[i+2] <<
-				    cells[i+1]);
-		}
-	}
+	ma35_sspcc_init(fdt, DTB_LIMIT - DTB_BASE, "nuvoton,ma35d1-sspcc",
+			SSPCC_BASE);
 
 	/* Start M4 after configuring peripheral attribution. */
 #ifdef MA35D1_LOAD_SCP_BL2

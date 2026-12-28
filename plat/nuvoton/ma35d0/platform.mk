@@ -136,6 +136,7 @@ PLAT_BL_COMMON_SOURCES	:=	common/fdt_wrappers.c				\
 				drivers/nuvoton/uart/ma35d0_console.S	\
 				drivers/nuvoton/ddr/ma35d0_ddr.c	\
 				plat/arm/common/arm_common.c			\
+				plat/nuvoton/common/ma35_sspcc.c			\
 				plat/nuvoton/ma35d0/ma35d0_common.c		\
 				plat/nuvoton/ma35d0/ma35d0_private.c		\
 				plat/nuvoton/ma35d0/ma35d0_platform.c		\
