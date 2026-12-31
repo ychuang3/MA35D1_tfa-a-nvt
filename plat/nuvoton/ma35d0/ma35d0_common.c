@@ -111,20 +111,19 @@ static console_t ma35d0_console = {
 
 static void *fdt = (void *)(uintptr_t)MA35D0_DTB_BASE;
 
-static void ma35d0_clkopin_setup(void)
+static void ma35d0_clkopin_setup(int node)
 {
-	int node;
 	unsigned int ClkoFreqDiv, ClkoSrc;
 
-	/* get device tree information */
-	if (fdt_check_header(fdt) < 0) {
-		WARN("device tree header check error.\n");
+	ClkoSrc = fdt_read_uint32_default(fdt, node, "clko-src", 1);
+	if (ClkoSrc > 9U) {
+		WARN("Invalid CLKO source %u, skipping CLKO setup\n", ClkoSrc);
+		return;
 	}
 
-	node = fdt_node_offset_by_compatible(fdt, -1, "nuvoton,ma35d0-clk");
-	if (node < 0) {
-		WARN("The compatible property `nuvoton,ma35d0-clk` not found\n");
-	}
+	mmio_setbits_32(CLK_SYSCLK1, BIT_32(13));
+	mmio_setbits_32(CLK_CLKOCTL, BIT_32(4));
+	INFO("ma35d0 CLKO enable. 0x%08x\n", mmio_read_32(CLK_CLKOCTL));
 
 	/* CLKO multi-function */
 	if (fdt_read_uint32_default(fdt, node, "set-clko-pin", 1) == 1)
@@ -135,8 +134,7 @@ static void ma35d0_clkopin_setup(void)
 			~0xf0000000) | 0x90000000);/* Set PK7 */
 
 	/* set CLKO clock source */
-	ClkoSrc = fdt_read_uint32_default(fdt, node, "clko-src", 1);
-	mmio_write_32(CLK_CLKSEL4, (mmio_read_32(CLK_CLKSEL4)& ~(0xF << 24)) | (ClkoSrc << 24));
+	mmio_clrsetbits_32(CLK_CLKSEL4, GENMASK_32(27, 24), ClkoSrc << 24);
 
 	/* Set CLKOCTL */
 	if (fdt_read_uint32_default(fdt, node, "clko-div1-en", 1) == 1) {
@@ -275,15 +273,8 @@ static void ma35d0_clock_setup(void)
 	}
 
 	/* Set CLKO pin function */
-	if (fdt_read_uint32_default(fdt, node, "clko-en", 1) == 1) {
-		/* set CKO enable */
-		mmio_write_32(CLK_SYSCLK1, mmio_read_32(CLK_SYSCLK1) | (0x1 << 13));
-		mmio_write_32((CLK_CLKOCTL),
-			(mmio_read_32((CLK_CLKOCTL)) & ~0x00000010) |
-			0x00000010);  /* Enable CLKO pin Enable */
-		INFO("ma35d0 CLKO enable. 0x%08x\n", mmio_read_32(CLK_CLKOCTL));
-		ma35d0_clkopin_setup();
-	}
+	if (fdt_read_uint32_default(fdt, node, "clko-en", 1) == 1)
+		ma35d0_clkopin_setup(node);
 	/*
 	 *  Configure APLL
 	 */
